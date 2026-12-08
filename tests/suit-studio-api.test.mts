@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { LocalBucket } from "../lib/local-bucket.ts";
+import { handleSuitStudioApi } from "../lib/suit-studio-server.ts";
+
+const origin = "https://studio.test";
+
+function request(
+  p: string,
+  {
+    method = "GET",
+    actor = "owner",
+    body,
+    type = "application/json",
+    headers = {},
+  }: {
+    method?: string;
+    actor?: string | null;
+    body?: unknown;
+    type?: string;
+    headers?: Record<string, string>;
+  } = {}
+) {
+  const payload =
+    body === undefined
+      ? undefined
+      : typeof body === "object" && !(body instanceof Uint8Array) && !(body instanceof Buffer)
+      ? JSON.stringify(body)
+      : (body as BodyInit);
+
+  return new Request(origin + p, {
+    method,
+    headers: {
+      ...(actor ? { "oai-authenticated-user-id": actor } : {}),
+      ...(body !== undefined ? { "content-type": type } : {}),
+      ...headers,
+    },
+    ...(payload !== undefined ? { body: payload } : {}),
+  });
+}
+
+async function response(
+  bucket: LocalBucket,
+  p: string,
+  options?: Parameters<typeof request>[1]
+) {
+  const r = await handleSuitStudioApi(request(p, options), { BUCKET: bucket });
+  return { status: r.status, body: await r.json() };
+}
+
+const fixture = await readFile(new URL("../public/assets/jacket-original.jpg", import.meta.url));
+
+async function setup(t: test.TestContext) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "suit-tests-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return new LocalBucket(dir);
+}
+
+async function asset(bucket: LocalBucket, actor = "owner") {
+  const r = await response(bucket, "/api/assets", {
+    method: "POST",
+    actor,
+    body: fixture,
+    type: "image/jpeg",
+  });
+  assert.equal(r.status, 201);
+  return r.body.url as string;
+}
+
+function design(imageUrl: string) {
+  return {
+    name: "Wedding jacket",
+    imageUrl,
+    width: 800,
+    height: 800,
+    baseLuminance: 152,
+    protectWhite: false,
+    regions: [
+      {
+        id: "main",
+        name: "Jacket",
+        kind: "fabric",
+        points: [
+          [0.1, 0.1],
+          [0.9, 0.1],
+          [0.9, 0.9],
+          [0.1, 0.9],
+        ],
+        rotation: 0,
+      },
+      {
+        id: "shirt",
+        name: "Shirt",
+        kind: "exclude",
+        points: [
+          [0.4, 0.1],
+          [0.6, 0.1],
+          [0.5, 0.5],
+        ],
+        rotation: 0,
+      },
+      {
+        id: "button",
+        name: "Button",
+        kind: "button",
+        points: [
+          [0.49, 0.59],
+          [0.51, 0.59],
+          [0.51, 0.61],
+          [0.49, 0.61],
+        ],
+        rotation: 0,
+      },
+    ],
+  };
+}
+
+test("saved photograph, design regions and fabric persist and are reusable", async (t) => {
+  const b = await setup(t);
+  const imageUrl = await asset(b);
+  const created = await response(b, "/api/designs", { method: "POST", body: design(imageUrl) });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.regions.length, 3);
+
+  const newConnection = new LocalBucket(b.dir);
+  const loaded = await response(newConnection, `/api/designs/${created.body.id}`);
+  assert.deepEqual(loaded.body.regions, created.body.regions);
+  assert.equal(loaded.body.imageUrl, imageUrl);
+
+  const f = await response(b, "/api/fabrics", {
+    method: "POST",
+    body: { name: "Green wool", imageUrl, repeat: 28, rotation: 30 },
+  });
+  assert.equal(f.status, 201);
+  assert.equal((await response(b, "/api/fabrics")).body.items[0].name, "Green wool");
+
+  const second = await response(b, "/api/designs", {
+    method: "POST",
+    body: { ...design(imageUrl), name: "Second jacket" },
+  });
+  assert.equal(second.status, 201);
+  assert.equal((await response(b, "/api/designs")).body.items.length, 2);
+});
+
+test("template editing rejects stale revisions and preserves the latest design", async (t) => {
+  const b = await setup(t);
+  const imageUrl = await asset(b);
+  const first = (await response(b, "/api/designs", { method: "POST", body: design(imageUrl) })).body;
+
+  const changed = await response(b, `/api/designs/${first.id}`, {
+    method: "PUT",
+    body: { ...first, name: "Updated design", expectedRevision: 1 },
+  });
+  assert.equal(changed.status, 200);
+  assert.equal(changed.body.revision, 2);
+
+  const stale = await response(b, `/api/designs/${first.id}`, {
+    method: "PUT",
+    body: { ...first, name: "Old tab", expectedRevision: 1 },
+  });
+  assert.equal(stale.status, 409);
+  assert.equal((await response(b, `/api/designs/${first.id}`)).body.name, "Updated design");
+});
+
+test("a saved item and its photograph are isolated to the signed-in account", async (t) => {
+  const b = await setup(t);
+  const imageUrl = await asset(b);
+  const d = (await response(b, "/api/designs", { method: "POST", body: design(imageUrl) })).body;
+
+  assert.equal((await response(b, `/api/designs/${d.id}`, { actor: "different-user" })).status, 404);
+  assert.deepEqual((await response(b, "/api/designs", { actor: "different-user" })).body.items, []);
+  assert.equal((await response(b, imageUrl, { actor: "different-user" })).status, 404);
+  assert.equal((await response(b, "/api/designs", { actor: null })).status, 401);
+});
+
+test("invalid regions and unsupported uploads cannot create templates", async (t) => {
+  const b = await setup(t);
+  const imageUrl = await asset(b);
+  const d = design(imageUrl);
+
+  assert.equal((await response(b, "/api/designs", { method: "POST", body: { ...d, regions: [] } })).status, 400);
+  assert.equal(
+    (
+      await response(b, "/api/designs", {
+        method: "POST",
+        body: { ...d, regions: [{ ...d.regions[0], points: [[0, 0], [1, 1], [2, 0]] }] },
+      })
+    ).status,
+    400
+  );
+  assert.equal(
+    (
+      await response(b, "/api/designs", {
+        method: "POST",
+        body: { ...d, regions: [{ ...d.regions[0], points: [[0, 0], [0.2, 0.2], [0.4, 0.4]] }] },
+      })
+    ).status,
+    400
+  );
+  assert.equal(
+    (await response(b, "/api/assets", { method: "POST", type: "image/jpeg", body: "not-an-image" })).status,
+    415
+  );
+  assert.equal(
+    (await response(b, "/api/assets", { method: "POST", type: "image/svg+xml", body: "<svg/>" })).status,
+    415
+  );
+  assert.deepEqual((await response(b, "/api/designs")).body.items, []);
+});
+
+test("cross-origin writes are rejected and disconnected storage reports failure", async (t) => {
+  const b = await setup(t);
+  assert.equal(
+    (
+      await response(b, "/api/assets", {
+        method: "POST",
+        type: "image/jpeg",
+        body: fixture,
+        headers: { origin: "https://elsewhere.test" },
+      })
+    ).status,
+    403
+  );
+  const r = await handleSuitStudioApi(request("/api/designs"), {});
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error, /not connected/);
+});
+
+test("painted fabric and eraser strokes survive save, reload and revision edits", async (t) => {
+  const b = await setup(t);
+  const imageUrl = await asset(b);
+  const d = design(imageUrl) as Record<string, unknown>;
+  d.regions = [
+    {
+      id: "paint",
+      name: "Painted jacket",
+      kind: "fabric",
+      rotation: 0,
+      points: [],
+      strokes: [
+        { points: [[0.2, 0.2], [0.3, 0.4], [0.35, 0.6]], width: 0.075, erase: false },
+        { points: [[0.22, 0.22], [0.25, 0.25]], width: 0.025, erase: true },
+        { points: [[0.5, 0.5]], width: 0.06, erase: false },
+      ],
+    },
+  ];
+  const created = await response(b, "/api/designs", { method: "POST", body: d });
+  assert.equal(created.status, 201);
+
+  const connection = new LocalBucket(b.dir);
+  const loaded = (await response(connection, `/api/designs/${created.body.id}`)).body;
+  assert.deepEqual(loaded.regions, d.regions);
+
+  loaded.regions[0].strokes.push({ points: [[0.6, 0.4], [0.7, 0.4]], width: 0.05, erase: false });
+  const edited = await response(connection, `/api/designs/${loaded.id}`, {
+    method: "PUT",
+    body: { ...loaded, expectedRevision: loaded.revision },
+  });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.regions[0].strokes.length, 4);
+});
+
+test("invalid and erase-only brush regions do not create designs", async (t) => {
+  const b = await setup(t);
+  const imageUrl = await asset(b);
+  const d = design(imageUrl);
+
+  for (const bad of [
+    { width: 0, points: [[0.2, 0.2]], erase: false },
+    { width: 0.1, points: [[1.2, 0.2]], erase: false },
+    { width: 0.1, points: [], erase: false },
+    { width: 0.1, points: [[0.2, 0.2]], erase: true },
+    { width: 0.1, points: [[0.2, 0.2]], erase: "yes" },
+  ]) {
+    const r = await response(b, "/api/designs", {
+      method: "POST",
+      body: {
+        ...d,
+        regions: [{ id: "bad", name: "Bad brush region", kind: "fabric", points: [], strokes: [bad] }],
+      },
+    });
+    assert.equal(r.status, 400);
+  }
+  assert.equal((await response(b, "/api/designs")).body.items.length, 0);
+});

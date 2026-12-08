@@ -56,7 +56,15 @@ export function ShortlistDrawer() {
                   {products.map((p) => (
                     <li key={p.key} className="flex gap-4 py-4">
                       <div className="relative h-28 w-20 shrink-0 overflow-hidden rounded-xl bg-field">
-                        <Image src={p.image} alt={p.name} fill sizes="80px" className="object-cover" style={{ objectPosition: p.position }} />
+                        <Image
+                          src={p.image}
+                          alt={p.name}
+                          fill
+                          sizes="80px"
+                          unoptimized={p.image.startsWith("data:") || p.image.startsWith("/api/")}
+                          className="object-cover"
+                          style={{ objectPosition: p.position }}
+                        />
                       </div>
                       <div className="flex flex-1 flex-col justify-between">
                         <div>
