@@ -207,19 +207,21 @@ export function CustomMade({
   initialGender = "men",
   initialStyles = DEFAULT_STYLES,
   initialMode = "preview",
+  initialCmsSection = "designs",
 }: {
   initialFabric: string;
   initialPieces: Pieces;
   initialGender?: Gender;
   initialStyles?: Styles;
   initialMode?: WorkspaceMode;
+  initialCmsSection?: CmsSection;
 }) {
   const reduce = !!useReducedMotion();
   const { has, fitProfiles, setFitProfile } = useShortlist();
 
   // Workspace & Catalogue state
   const [mode, setMode] = useState<WorkspaceMode>(initialMode);
-  const [cmsSection, setCmsSection] = useState<CmsSection>("designs");
+  const [cmsSection, setCmsSection] = useState<CmsSection>(initialCmsSection);
   const [catalogueStatus, setCatalogueStatus] = useState<"connecting" | "synced" | "error">("connecting");
   const [catalogueError, setCatalogueError] = useState<string | null>(null);
   const [savedDesigns, setSavedDesigns] = useState<GarmentTemplate[]>([]);
@@ -436,12 +438,11 @@ export function CustomMade({
   );
 
   const handleSwitchCmsSection = useCallback(
-    async (nextSection: CmsSection) => {
+    (nextSection: CmsSection) => {
       if (nextSection === cmsSection) return;
-      if (!(await confirmLeaveDraft())) return;
       setCmsSection(nextSection);
     },
-    [cmsSection, confirmLeaveDraft]
+    [cmsSection]
   );
 
   const selectFabric = useCallback(
@@ -795,9 +796,13 @@ export function CustomMade({
           refreshed?.templates.find((t) => t.id === savedRecord.id) ??
           recordToGarmentTemplate(savedRecord);
 
-        setEditing(false);
         setDirty(false);
-        setDraft(null);
+        setDraft((current) => current ? {
+          ...current,
+          id: savedRecord.id,
+          imageUrl: uploadedUrl,
+          revision: savedRecord.revision,
+        } : null);
         setDrawingOutline(false);
         setOutlinePoints([]);
         setLivePreview(false);
@@ -1056,38 +1061,40 @@ export function CustomMade({
       className="relative flex flex-col bg-white pt-14 md:h-dvh"
     >
       {/* Suit Studio Top Workspace Switcher Bar */}
-      <div className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 bg-white px-4 py-2 md:px-7">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-[12px] font-semibold uppercase tracking-[0.22em] text-ink">
-            Suit Studio
-          </span>
+      <div className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 bg-white px-5 py-4 md:px-10 md:py-5">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-[clamp(1.5rem,2.6vw,2.25rem)] leading-tight text-ink">
+            Custom made
+          </h2>
           <span className="hidden text-[10px] uppercase tracking-[0.2em] text-slate sm:inline">
-            The Fabric Atelier
+            Your cloth. Your silhouette. Your signature.
           </span>
         </div>
 
-        <nav aria-label="Suit Studio workspace" className="flex border border-ink/15 bg-ink/[0.03] p-0.5">
-          <button
-            type="button"
-            aria-pressed={mode === "preview"}
-            onClick={() => void handleSwitchMode("preview")}
-            className={`cursor-pointer px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] transition-colors md:px-4 ${
-              mode === "preview" ? "bg-ink text-ivory" : "text-slate hover:text-ink"
-            }`}
-          >
-            Customer preview
-          </button>
-          <button
-            type="button"
-            aria-pressed={mode === "cms"}
-            onClick={() => void handleSwitchMode("cms")}
-            className={`cursor-pointer px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] transition-colors md:px-4 ${
-              mode === "cms" ? "bg-ink text-ivory" : "text-slate hover:text-ink"
-            }`}
-          >
-            Store owner CMS
-          </button>
-        </nav>
+        {initialMode === "cms" && (
+          <nav aria-label="Suit Studio workspace" className="flex border border-ink/15 bg-ink/[0.03] p-0.5">
+            <button
+              type="button"
+              aria-pressed={mode === "preview"}
+              onClick={() => void handleSwitchMode("preview")}
+              className={`cursor-pointer px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] transition-colors md:px-4 ${
+                mode === "preview" ? "bg-ink text-ivory" : "text-slate hover:text-ink"
+              }`}
+            >
+              Customer preview
+            </button>
+            <button
+              type="button"
+              aria-pressed={mode === "cms"}
+              onClick={() => void handleSwitchMode("cms")}
+              className={`cursor-pointer px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] transition-colors md:px-4 ${
+                mode === "cms" ? "bg-ink text-ivory" : "text-slate hover:text-ink"
+              }`}
+            >
+              Store owner CMS
+            </button>
+          </nav>
+        )}
 
         <div className="hidden items-center gap-2 text-[11px] lg:flex">
           <span
@@ -1128,13 +1135,16 @@ export function CustomMade({
       )}
 
       {/* Main Split Grid: Left Stage + Compact Right Fabric / CMS Panel */}
-      <div className="min-h-0 flex-1 md:grid md:grid-cols-[minmax(0,1fr)_330px] md:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_355px] xl:grid-cols-[minmax(0,1fr)_375px]">
+      <div className={`min-h-0 flex-1 md:grid md:grid-rows-[minmax(0,1fr)] ${mode === "cms"
+        ? "md:grid-cols-[minmax(0,1fr)_minmax(350px,42%)] xl:grid-cols-[minmax(0,1fr)_minmax(480px,38%)]"
+        : "md:grid-cols-[minmax(0,1fr)_330px] lg:grid-cols-[minmax(0,1fr)_355px] xl:grid-cols-[minmax(0,1fr)_375px]"}`}>
         <div
-          className={`sticky top-14 z-10 md:relative md:top-0 md:h-full md:min-h-0 ${
-            mode === "cms" && editing ? "h-[54svh]" : "h-[48svh]"
+          className={`z-10 md:relative md:top-0 md:h-full md:min-h-0 ${
+            mode === "cms" ? (editing ? "relative h-[85svh] min-h-[32rem]" : "relative h-[30svh]") : "sticky top-14 h-[48svh]"
           }`}
         >
           <Stage
+            onPreviewColour={handlePickSolidColour}
             fabric={fabric}
             pieces={pieces}
             styles={styles}
@@ -1230,6 +1240,10 @@ export function CustomMade({
           />
         ) : (
           <StoreOwnerCms
+            currentFabric={fabric}
+            onChangeColour={handlePickSolidColour}
+            livePreview={livePreview}
+            onToggleLivePreview={() => setLivePreview(value => !value)}
             section={cmsSection}
             onSectionChange={(s) => void handleSwitchCmsSection(s)}
             editing={editing}

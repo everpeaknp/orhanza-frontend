@@ -295,21 +295,32 @@ export function FitAdvisorDrawer({
               </AnimatePresence>
             </div>
 
-            <footer className="flex items-center justify-between gap-3 border-t border-ink/12 bg-white p-5">
+            <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-ink/12 bg-white p-4 sm:p-5">
               {step > 1 ? (
-                <button type="button" onClick={() => setStep((current) => (current === 3 ? 2 : 1))} className="inline-flex h-12 items-center gap-2 border border-ink/20 px-4 text-[10px] font-medium uppercase tracking-[0.16em]">
+                <button type="button" onClick={() => setStep((current) => (current === 3 ? 2 : 1))} className="inline-flex h-11 cursor-pointer items-center gap-2 border border-ink/20 px-4 text-[11px] font-medium uppercase tracking-[0.14em] hover:border-ink">
                   <Icon name="back" /> Back
                 </button>
-              ) : <span className="text-[10px] text-slate">About 30 seconds</span>}
-              {step < 3 ? (
-                <button type="button" onClick={() => setStep((current) => (current === 1 ? 2 : 3))} className="inline-flex h-12 items-center gap-3 bg-ink px-5 text-[10px] font-medium uppercase tracking-[0.16em] text-ivory transition-colors hover:bg-gold hover:text-ink">
-                  Continue <Icon name="next" />
-                </button>
-              ) : (
-                <button type="button" onClick={() => onApplyFitProfile(recommendation)} className="inline-flex h-12 items-center gap-3 bg-ink px-5 text-[10px] font-medium uppercase tracking-[0.16em] text-ivory transition-colors hover:bg-gold hover:text-ink">
-                  Apply starting block <Icon name="check" />
-                </button>
-              )}
+              ) : <span className="text-[11px] text-slate">About 30 seconds</span>}
+              <div className="flex items-center gap-2">
+                {step < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => onApplyFitProfile(recommendation)}
+                    className="inline-flex h-11 cursor-pointer items-center gap-2 border border-ink px-4 text-[11px] font-medium uppercase tracking-[0.14em] text-ink transition-colors hover:bg-ink hover:text-ivory"
+                  >
+                    Save
+                  </button>
+                )}
+                {step < 3 ? (
+                  <button type="button" onClick={() => setStep((current) => (current === 1 ? 2 : 3))} className="inline-flex h-11 cursor-pointer items-center gap-2.5 bg-ink px-5 text-[11px] font-medium uppercase tracking-[0.14em] text-ivory transition-colors hover:bg-gold hover:text-ink">
+                    Continue <Icon name="next" />
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => onApplyFitProfile(recommendation)} className="inline-flex h-11 cursor-pointer items-center gap-2.5 bg-ink px-5 text-[11px] font-medium uppercase tracking-[0.14em] text-ivory transition-colors hover:bg-gold hover:text-ink">
+                    Save &amp; Apply <Icon name="check" />
+                  </button>
+                )}
+              </div>
             </footer>
           </motion.aside>
         </>

@@ -113,7 +113,8 @@ export function Panel(props: {
   const inner = useRef<HTMLDivElement>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
-  const [studioPieceFilter, setStudioPieceFilter] = useState<"all" | PieceKey>("all");
+  const [studioPieceFilter, setStudioPieceFilter] = useState<PieceKey>("jacket");
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
   const [finishError, setFinishError] = useState(false);
 
   // Every Jacket, Waistcoat & Trouser studio photo + Classic patch-pocket sample + saved CMS templates
@@ -126,7 +127,6 @@ export function Panel(props: {
   }, [savedDesigns]);
 
   const visibleStudioDesigns = useMemo(() => {
-    if (studioPieceFilter === "all") return studioDesigns;
     return studioDesigns.filter((d) => d.piece === studioPieceFilter);
   }, [studioDesigns, studioPieceFilter]);
 
@@ -193,7 +193,7 @@ export function Panel(props: {
     };
   }, []);
 
-  const label = "text-[9px] font-semibold uppercase tracking-[0.22em] text-slate";
+  const label = "text-[11px] font-semibold uppercase tracking-[0.2em] text-slate";
   const iconBtn =
     "flex h-8 w-8 cursor-pointer items-center justify-center text-ink transition-colors duration-300 hover:bg-ink/5 aria-pressed:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
 
@@ -202,7 +202,7 @@ export function Panel(props: {
       <div ref={inner}>
         <div className="px-4 pb-32 pt-5 md:px-5 md:pb-10 md:pt-6">
           {/* Commission block: Men / Women */}
-          <div className="mb-5 flex items-center justify-between border-b border-ink/12 pb-3">
+          <div className="mb-4 flex items-center justify-between border-b border-ink/12 pb-3">
             <span className={label}>Commission</span>
             <div role="group" aria-label="Commission cut" className="flex gap-4">
               {(["men", "women"] as Gender[]).map((g) => (
@@ -221,17 +221,48 @@ export function Panel(props: {
             </div>
           </div>
 
+          {/* Step-by-step progress bar */}
+          <nav aria-label="Customisation steps" className="sticky top-14 z-20 mb-5 grid grid-cols-4 border border-ink/15 bg-[#f7f7f7] p-1 shadow-[0_4px_12px_-8px_rgba(0,0,0,0.2)] md:top-0">
+            {(
+              [
+                { step: 1, num: "01", title: "Cloth" },
+                { step: 2, num: "02", title: "Pieces" },
+                { step: 3, num: "03", title: "Studio" },
+                { step: 4, num: "04", title: "Details" },
+              ] as const
+            ).map((s) => {
+              const current = activeStep === s.step;
+              return (
+                <button
+                  key={s.step}
+                  type="button"
+                  aria-current={current ? "step" : undefined}
+                  onClick={() => setActiveStep(s.step)}
+                  className={`cursor-pointer py-2 text-center transition-colors ${
+                    current ? "bg-ink text-ivory" : "text-slate hover:text-ink"
+                  }`}
+                >
+                  <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] opacity-75">
+                    {s.num}
+                  </span>
+                  <span className="block text-[12px] font-medium tracking-[0.04em]">{s.title}</span>
+                </button>
+              );
+            })}
+          </nav>
+
           {/* 01 — Cloth / Compact Fabric Selection */}
-          <section aria-labelledby="cm-fabric-h">
+          {activeStep === 1 && (
+          <section aria-labelledby="cm-fabric-h" className="cm-fade">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <h2 id="cm-fabric-h" className={label}>
                   01 · Cloth ({fabrics.length})
                 </h2>
-                <p className="mt-1.5 truncate text-[19px] font-light leading-tight tracking-[-0.02em] md:text-[21px]" aria-live="polite">
+                <p className="mt-1.5 truncate text-[20px] font-light leading-tight tracking-[-0.02em] md:text-[22px]" aria-live="polite">
                   {currentFabric.name}
                 </p>
-                <p className="mt-1 text-[11px] text-slate">
+                <p className="mt-1 text-[13px] text-slate">
                   {currentFabric.kind === "upload"
                     ? "Saved swatch · reused across designs"
                     : currentFabric.kind && currentFabric.kind !== "photo"
@@ -297,24 +328,8 @@ export function Panel(props: {
               )}
             </div>
 
-            {/* Compact Suit Studio Direct Fabric Controls */}
+            {/* Pattern size & angle */}
             <div className="mt-5 space-y-2.5 border border-ink/12 bg-ink/[0.015] p-3">
-              <div className="flex items-center justify-between gap-3">
-                <label htmlFor="studio-solid-colour" className="text-[11px] font-medium text-ink">
-                  Solid colour
-                </label>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase text-slate">{currentFabric.hex}</span>
-                  <input
-                    id="studio-solid-colour"
-                    type="color"
-                    value={/^#[0-9a-fA-F]{6}$/.test(currentFabric.hex) ? currentFabric.hex : "#344960"}
-                    onChange={(e) => onPickSolidColour(e.target.value)}
-                    className="h-7 w-9 cursor-pointer border border-ink/25 bg-white p-0.5"
-                  />
-                </div>
-              </div>
-
               <label className="block text-[11px] text-slate">
                 <span className="flex items-center justify-between">
                   <span>Pattern size</span>
@@ -362,10 +377,21 @@ export function Panel(props: {
                 </button>
               )}
             </div>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveStep(2)}
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+              >
+                Next: Pieces →
+              </button>
+            </div>
           </section>
+          )}
 
           {/* 02 — Silhouettes & Pieces (with garment icons & real studio photos) */}
-          <section aria-labelledby="cm-pieces-h" className="mt-9">
+          {activeStep === 2 && (
+          <section aria-labelledby="cm-pieces-h" className="cm-fade">
             <div className="flex items-center justify-between">
               <h2 id="cm-pieces-h" className={label}>
                 02 · Jacket, Waistcoat &amp; Trousers
@@ -465,10 +491,28 @@ export function Panel(props: {
                 );
               })}
             </div>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveStep(1)}
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveStep(3)}
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+              >
+                Next: Studio →
+              </button>
+            </div>
           </section>
+          )}
 
           {/* 03 — Studio Photo Gallery (every Jacket, Waistcoat & Trouser photograph) */}
-          <section aria-labelledby="cm-studio-designs-h" className="mt-9 border-b border-ink/12 pb-6">
+          {activeStep === 3 && (
+          <section aria-labelledby="cm-studio-designs-h" className="cm-fade">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <StudioPhotoIcon size={14} className="text-slate" />
@@ -476,29 +520,10 @@ export function Panel(props: {
                   03 · Studio Photos ({studioDesigns.length})
                 </h2>
               </div>
-              <button
-                type="button"
-                onClick={onOpenCms}
-                className="shrink-0 cursor-pointer text-[10px] font-medium uppercase tracking-[0.15em] text-ink underline underline-offset-4 hover:text-gold"
-              >
-                + CMS Upload
-              </button>
             </div>
 
             {/* Filter by Jacket / Waistcoat / Trousers icons */}
-            <div className="mt-2.5 flex items-center gap-1">
-              <button
-                type="button"
-                aria-pressed={studioPieceFilter === "all"}
-                onClick={() => setStudioPieceFilter("all")}
-                className={`cursor-pointer border px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.14em] ${
-                  studioPieceFilter === "all"
-                    ? "border-ink bg-ink text-ivory"
-                    : "border-ink/15 text-slate hover:text-ink"
-                }`}
-              >
-                All ({studioDesigns.length})
-              </button>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
               {PANEL_PIECE_ORDER.map((pk) => (
                 <button
                   key={pk}
@@ -506,7 +531,7 @@ export function Panel(props: {
                   aria-pressed={studioPieceFilter === pk}
                   title={`Show ${PIECE_TITLE[pk]} studio photos`}
                   onClick={() => setStudioPieceFilter(pk)}
-                  className={`inline-flex cursor-pointer items-center gap-1 border px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] ${
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1.5 border px-2 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${
                     studioPieceFilter === pk
                       ? "border-ink bg-ink text-ivory"
                       : "border-ink/15 text-slate hover:text-ink"
@@ -551,10 +576,28 @@ export function Panel(props: {
                 );
               })}
             </div>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveStep(2)}
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveStep(4)}
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+              >
+                Next: Details →
+              </button>
+            </div>
           </section>
+          )}
 
           {/* 04 — Tailoring Details */}
-          <section aria-labelledby="cm-details-h" className="mt-8">
+          {activeStep === 4 && (
+          <section aria-labelledby="cm-details-h" className="cm-fade">
             <h2 id="cm-details-h" className={label}>
               04 · Tailoring Details
             </h2>
@@ -641,7 +684,7 @@ export function Panel(props: {
             <details className="mt-4 border-t border-ink/12 pt-3 text-[11px] text-slate">
               <summary className="cursor-pointer font-medium text-ink">About the preview</summary>
               <p className="mt-1.5 leading-relaxed">
-                Photographic material preview with no AI generation or 3D model. New cuts and photographs can be uploaded in Store owner CMS.
+                Photographic material preview with no AI generation or 3D model.
               </p>
               <p className="mt-1.5 text-[10px]">
                 Included sample:{" "}
@@ -665,30 +708,40 @@ export function Panel(props: {
                 ).
               </p>
             </details>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveStep(3)}
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+              >
+                ← Back
+              </button>
+            </div>
           </section>
+          )}
         </div>
 
         {/* Compact Sticky Total + Finish bar */}
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink/12 bg-white px-4 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2.5 md:sticky md:inset-x-auto md:px-5 md:pb-4 md:pt-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-slate">Total making</p>
-              <p className="mt-0.5 flex items-center gap-[0.25em] text-[15px] font-medium tracking-[-0.01em]">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate">Total making</p>
+              <p className="mt-0.5 flex items-center gap-[0.25em] text-[16px] font-medium tracking-[-0.01em]">
                 <span className="text-slate">Rs.</span>
                 <KineticNumber value={total} group play duration={0.8} stagger={0.04} />
               </p>
-              <p className="hidden text-[10px] text-slate md:block">{DELIVERY_TEXT}</p>
+              <p className="hidden text-[11.5px] text-slate md:block">{DELIVERY_TEXT}</p>
             </div>
             <div className="text-right">
               {finishError && (
-                <p role="alert" className="mb-1 text-[10px] text-slate">
+                <p role="alert" className="mb-1 text-[11.5px] text-slate">
                   Select at least one piece.
                 </p>
               )}
               <button
                 type="button"
                 onClick={finish}
-                className="h-10 cursor-pointer bg-ink px-5 text-[10px] font-semibold uppercase tracking-[0.2em] text-ivory transition-colors duration-300 hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                className="h-10 cursor-pointer bg-ink px-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors duration-300 hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
               >
                 Review &amp; Finish
               </button>

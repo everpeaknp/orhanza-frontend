@@ -24,7 +24,7 @@ import {
 } from "@/lib/garments";
 import { GarmentCanvas, warmGarmentAndFabric, type GarmentCanvasHandle } from "./GarmentCanvas";
 import { PieceGarmentIcon } from "./GarmentIcons";
-import { StudioEditorCanvas, type DraftDesign, type EditorTool } from "./StudioEditorCanvas";
+import { StudioEditorCanvas, type DraftDesign, type EditorTool, type SilhouetteInfo } from "./StudioEditorCanvas";
 
 export type StageView = "ensemble" | PieceKey | "design";
 
@@ -75,6 +75,7 @@ export function Stage({
   onAddOutlinePoint,
   onToast,
   onTriggerUpload,
+  onPreviewColour,
 }: {
   fabric: Fabric;
   pieces: Pieces;
@@ -121,10 +122,15 @@ export function Stage({
   onAddOutlinePoint?: (pt: [number, number]) => void;
   onToast?: (msg: string) => void;
   onTriggerUpload?: () => void;
+  onPreviewColour?: (hex: string) => void;
 }) {
   const [zoom, setZoom] = useState(false);
   const [original, setOriginal] = useState(false);
   const [studioFilter, setStudioFilter] = useState<"all" | PieceKey>("all");
+  const [autoFitSilhouette, setAutoFitSilhouette] = useState(true);
+  const [autoSelectTrigger, setAutoSelectTrigger] = useState(0);
+  const [detectedSilhouette, setDetectedSilhouette] = useState<SilhouetteInfo | null>(null);
+  const [analysisState, setAnalysisState] = useState<"idle" | "analyzing" | "ready" | "error">("idle");
   const primaryRef = useRef<GarmentCanvasHandle>(null);
 
   const activePieces = PIECE_ORDER.filter((k) => pieces[k]);
@@ -178,8 +184,8 @@ export function Stage({
       : `${focusedTemplate.name} ${PIECE_TITLE[focusedPiece].toLowerCase()} (preview)`;
 
   const pillClass = (on: boolean) =>
-    `cursor-pointer px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-45 ${
-      on ? "bg-ink text-ivory" : "bg-white text-ink/75 hover:bg-ink/5 hover:text-ink"
+    `cursor-pointer px-3 py-1.5 text-sm font-semibold uppercase tracking-[0.14em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-45 ${
+      on ? "bg-ink text-ivory" : "bg-white text-ink/80 hover:bg-ink/5 hover:text-ink"
     }`;
 
   // ── EDITOR MODE STAGE ──
@@ -203,23 +209,24 @@ export function Stage({
       : tool === "outline"
       ? "Choose Start an outline in the panel, or select an existing outlined area to drag its corner points."
       : tool === "erase"
-      ? "Brush over the selected area to erase its markings. Undo restores the last stroke."
+      ? "Click or drag inside a marked area to erase matching fabric. Turn Auto-fit off for a manual brush."
+      : autoFitSilhouette && regionKind !== "exclude" && detectedSilhouette?.hasContours
+      ? `Brush inside ${selectedRegion ? selectedRegion.name : kindWord} to follow its edges, or choose Select garment.`
       : `Paint ${selectedRegion ? selectedRegion.name : kindWord} directly on the photo. Use a smaller brush near edges.`;
 
     return (
       <div className="relative flex h-full w-full flex-col justify-between overflow-hidden border-b border-ink/10 bg-white select-none md:border-b-0 md:border-r">
         <div className="flex items-center justify-between gap-3 border-b border-ink/10 px-4 py-2.5 md:px-7 md:py-3.5">
           <div className="min-w-0">
-            <span className="block text-[9px] font-semibold uppercase tracking-[0.22em] text-slate">
-              Design Template Editor
-            </span>
             <h2 className="truncate text-[14px] font-medium text-ink md:text-[15px]">
               {draft.name || "New design template"}
             </h2>
           </div>
-          <span className="shrink-0 border border-ink/15 px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-slate">
-            {livePreview ? "Fabric preview" : "Region editor"}
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="text-sm text-slate">
+              {livePreview ? "Preview" : "Editor"}
+            </span>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 px-3 py-2 md:px-6 md:py-4">
@@ -237,20 +244,27 @@ export function Stage({
             saving={saving}
             fabric={fabric}
             details={details}
+            autoFitSilhouette={autoFitSilhouette}
+            autoSelectTrigger={autoSelectTrigger}
             onPushHistory={() => onPushHistory?.()}
             onCommitRegions={(regs, selId, clearName) => onCommitRegions?.(regs, selId, clearName)}
             onAddOutlinePoint={(pt) => onAddOutlinePoint?.(pt)}
             onFinishOutline={() => onFinishOutline?.()}
             onBrushActiveChange={(act) => onBrushActiveChange?.(act)}
-            onPhotoReadyChange={(rdy) => onPhotoReadyChange?.(rdy)}
+            onPhotoReadyChange={(rdy) => {
+              if (!rdy) setDetectedSilhouette(null);
+              onPhotoReadyChange?.(rdy);
+            }}
+            onSilhouetteDetected={setDetectedSilhouette}
+            onAnalysisStateChange={setAnalysisState}
             onToast={(m) => onToast?.(m)}
             onTriggerUpload={onTriggerUpload}
           />
         </div>
 
-        <div className="border-t border-ink/10 bg-[#fafafa] px-3 py-2.5 md:px-6 md:py-3.5">
+        <div className="border-t border-ink/10 bg-white px-3 py-3 md:px-6">
           <div className="flex flex-wrap items-center justify-center gap-2 md:gap-3">
-            <div role="group" aria-label="Selection tool" className="flex border border-ink/15 bg-white p-0.5">
+            <div role="group" aria-label="Selection tool" className="flex rounded-lg bg-ink/[0.04] p-1">
               {(["paint", "erase", "outline"] as EditorTool[]).map((t) => (
                 <button
                   key={t}
@@ -258,15 +272,18 @@ export function Stage({
                   aria-pressed={tool === t}
                   disabled={livePreview || brushActive}
                   onClick={() => onToolChange?.(t)}
-                  className={pillClass(tool === t)}
+                  className={`min-h-11 cursor-pointer rounded-md px-3 text-sm capitalize transition-colors focus-visible:outline-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-40 ${tool === t ? "bg-white font-medium text-ink shadow-sm" : "text-slate hover:text-ink"}`}
                 >
                   {t}
                 </button>
               ))}
             </div>
 
-            <label className="flex items-center gap-2 text-[11px] text-slate">
-              <span className="hidden sm:inline">Brush</span>
+            <details className="relative">
+              <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm text-slate hover:text-ink focus-visible:outline-2 focus-visible:outline-gold">Brush settings</summary>
+              <div className="absolute bottom-full left-0 z-30 mb-2 w-60 rounded-lg border border-ink/10 bg-white p-4 shadow-lg">
+            <label className="flex items-center gap-2 text-sm text-slate">
+              <span>Size</span>
               <input
                 type="range"
                 min={8}
@@ -274,16 +291,65 @@ export function Stage({
                 value={brushSize}
                 disabled={tool === "outline" || livePreview}
                 onChange={(e) => onBrushSizeChange?.(Number(e.target.value))}
-                className="w-20 accent-[#1B1B1D] md:w-24"
+                className="min-w-0 flex-1 accent-[#1B1B1D]"
               />
-              <output className="w-6 text-right text-[11px] font-medium text-ink">{brushSize}</output>
+              <output className="w-6 text-right text-sm font-medium text-ink">{brushSize}</output>
             </label>
+
+            <button
+              type="button"
+              aria-pressed={autoFitSilhouette}
+              disabled={tool === "outline" || livePreview || !photoReady || brushActive || saving || drawingOutline || (tool === "paint" && regionKind === "exclude") || !detectedSilhouette?.hasContours}
+              onClick={() => setAutoFitSilhouette((v) => !v)}
+              title="Keep your brush inside detected garment edges"
+              className={`mt-3 min-h-11 w-full cursor-pointer rounded-md border px-3 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                autoFitSilhouette
+                  ? "border-ink bg-ink text-white"
+                  : "border-ink/20 bg-white text-slate hover:text-ink"
+              }`}
+            >
+              Auto-fit {autoFitSilhouette ? "on" : "off"}
+            </button>
+            <form key={fabric.hex} className="mt-3" onSubmit={(event) => {
+              event.preventDefault();
+              const input = event.currentTarget.elements.namedItem("colour") as HTMLInputElement;
+              const value = input.value.trim();
+              const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(value);
+              let hex = value.replace(/^#/, "");
+              if (rgb && rgb.slice(1).every((channel) => Number(channel) <= 255)) {
+                hex = rgb.slice(1).map((channel) => Number(channel).toString(16).padStart(2, "0")).join("");
+              }
+              if (/^[\da-f]{3}$/i.test(hex)) hex = [...hex].map((digit) => digit + digit).join("");
+              if (!/^[\da-f]{6}$/i.test(hex)) {
+                input.setCustomValidity("Enter #000, #000000 or rgb(0, 0, 0).");
+                input.reportValidity();
+                return;
+              }
+              onPreviewColour?.("#" + hex);
+            }}>
+              <label className="block text-sm">Preview colour
+                <input name="colour" defaultValue={fabric.hex} placeholder="#000000 or rgb(0, 0, 0)" onInput={(event) => event.currentTarget.setCustomValidity("")} className="mt-1 w-full border border-ink/20 px-2 py-2" />
+              </label>
+              <button className="mt-1 py-1 text-sm underline" type="submit">Apply colour</button>
+            </form>
+              </div>
+            </details>
+
+            <button
+              type="button"
+              disabled={livePreview || !photoReady || brushActive || saving || drawingOutline || tool !== "paint" || regionKind !== "fabric" || !detectedSilhouette?.hasContours || detectedSilhouette.complexBackground}
+              onClick={() => setAutoSelectTrigger((n) => n + 1)}
+              title="Automatically select the entire detected coat, pant, or waistcoat silhouette"
+              className="min-h-11 cursor-pointer rounded-md bg-ink px-4 text-sm font-medium text-white transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Select garment
+            </button>
 
             <button
               type="button"
               disabled={historyCount === 0 || livePreview || brushActive}
               onClick={() => onUndoStroke?.()}
-              className="cursor-pointer border border-ink/20 bg-white px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
+              className="min-h-11 cursor-pointer px-3 text-sm text-slate hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             >
               Undo
             </button>
@@ -293,14 +359,20 @@ export function Stage({
               aria-pressed={livePreview}
               disabled={!photoReady || drawingOutline}
               onClick={() => onToggleLivePreview?.()}
-              className={`cursor-pointer border px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`min-h-11 cursor-pointer rounded-md border px-4 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                 livePreview
                   ? "border-ink bg-ink text-ivory"
                   : "border-ink/25 bg-white text-ink hover:border-ink"
               }`}
             >
-              {livePreview ? "Return to editor" : "Preview fabric"}
+              {livePreview ? "Edit" : "Preview"}
             </button>
+          </div>
+
+          <div className="mt-2 text-center text-sm leading-relaxed text-slate" aria-live="polite" role="status" aria-busy={analysisState === "analyzing"}>
+            <p>
+              {livePreview ? "Fabric preview" : analysisState === "analyzing" ? "Detecting edges…" : analysisState === "error" ? "Auto-fit unavailable. Use Paint or Outline." : detectedSilhouette?.complexBackground ? "Busy background — brush inside the fabric to select it." : detectedSilhouette?.hasContours ? `${detectedSilhouette.label} ready` : "Upload a garment photo to begin."}
+            </p>
           </div>
 
           {tool === "outline" && !livePreview && (
@@ -309,7 +381,7 @@ export function Stage({
                 type="button"
                 disabled={!drawingOutline || outlinePoints.length < 3}
                 onClick={() => onFinishOutline?.()}
-                className="cursor-pointer bg-ink px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ivory hover:bg-gold hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                className="cursor-pointer bg-ink px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-ivory hover:bg-gold hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Finish region
               </button>
@@ -317,7 +389,7 @@ export function Stage({
                 type="button"
                 disabled={!drawingOutline || outlinePoints.length === 0}
                 onClick={() => onUndoOutlinePoint?.()}
-                className="cursor-pointer border border-ink/20 bg-white px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
+                className="cursor-pointer border border-ink/20 bg-white px-2.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Undo point
               </button>
@@ -325,14 +397,17 @@ export function Stage({
                 type="button"
                 disabled={!drawingOutline}
                 onClick={() => onCancelOutline?.()}
-                className="cursor-pointer border border-ink/20 bg-white px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
+                className="cursor-pointer border border-ink/20 bg-white px-2.5 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Cancel drawing
               </button>
             </div>
           )}
 
-          <p className="mt-1.5 text-center text-[11px] text-slate">{helpText}</p>
+          <details className="mt-1 text-center text-sm text-slate">
+            <summary className="mx-auto w-fit cursor-pointer px-3 py-2 hover:text-ink">How to select</summary>
+            <p className="mx-auto max-w-lg pb-2 leading-relaxed">{helpText}</p>
+          </details>
         </div>
       </div>
     );
@@ -346,53 +421,55 @@ export function Stage({
 
   // ── CUSTOMER PREVIEW STAGE ──
   return (
-    <div className="relative h-full w-full overflow-hidden border-b border-ink/10 bg-white select-none md:border-b-0 md:border-r">
-      {/* Top-left: Text tab bar — always includes ALL + Jacket, Waistcoat, Trousers, Studio Photo */}
-      <div
-        role="tablist"
-        aria-label="Select garment view"
-        className="absolute left-3 top-2.5 z-20 flex max-w-[65%] flex-wrap items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm md:left-6 md:top-5 md:max-w-none"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={effectiveView === "ensemble"}
-          onClick={() => onView("ensemble")}
-          className={pillClass(effectiveView === "ensemble")}
+    <div className="relative h-full w-full overflow-hidden border-b border-ink/10 bg-[#F4F4F4] select-none md:border-b-0 md:border-r">
+      {/* Top bar: responsive flex container prevents tablist & tools from overlapping on mobile */}
+      <div className="pointer-events-none absolute inset-x-3 top-2.5 z-20 flex flex-wrap items-start justify-between gap-1.5 md:inset-x-6 md:top-5 md:gap-3">
+        {/* Top-left: Text tab bar — always includes ALL + Jacket, Waistcoat, Trousers, Studio Photo */}
+        <div
+          role="tablist"
+          aria-label="Select garment view"
+          className="pointer-events-auto flex max-w-full flex-wrap items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm"
         >
-          All{activePieces.length > 0 ? ` (${activePieces.length})` : ""}
-        </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={effectiveView === "ensemble"}
+            onClick={() => onView("ensemble")}
+            className={pillClass(effectiveView === "ensemble")}
+          >
+            All{activePieces.length > 0 ? ` (${activePieces.length})` : ""}
+          </button>
 
-        {ICON_PIECE_ORDER.map((k) => {
-          const on = effectiveView === k;
-          return (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => onView(k)}
-              className={pillClass(on)}
-            >
-              {PIECE_TITLE[k]}
-              {!pieces[k] && <span className="ml-1 opacity-45">·</span>}
-            </button>
-          );
-        })}
+          {ICON_PIECE_ORDER.map((k) => {
+            const on = effectiveView === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => onView(k)}
+                className={pillClass(on)}
+              >
+                {PIECE_TITLE[k]}
+                {!pieces[k] && <span className="ml-1 opacity-45">·</span>}
+              </button>
+            );
+          })}
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={effectiveView === "design"}
-          onClick={() => onView("design")}
-          className={pillClass(effectiveView === "design")}
-        >
-          Studio Photo
-        </button>
-      </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={effectiveView === "design"}
+            onClick={() => onView("design")}
+            className={pillClass(effectiveView === "design")}
+          >
+            Studio Photo
+          </button>
+        </div>
 
-      {/* Top-right: Suit Studio inspection tools (View original photo, Zoom details, Download preview) */}
-      <div className="absolute right-3 top-2.5 z-20 flex items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm md:right-6 md:top-5">
+        {/* Top-right: Suit Studio inspection tools (View original photo, Zoom details, Download preview) */}
+        <div className="pointer-events-auto ml-auto flex items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm">
         <button
           type="button"
           aria-pressed={original}
@@ -424,11 +501,12 @@ export function Stage({
         >
           PNG ↓
         </button>
+        </div>
       </div>
 
       {/* Center Canvas Stage */}
       <div
-        className={`absolute inset-0 flex items-center justify-center px-4 pt-14 md:px-8 md:pt-16 ${
+        className={`absolute inset-0 flex items-center justify-center px-4 pt-24 md:px-8 md:pt-16 ${
           effectiveView === "ensemble" ? "pb-16 md:pb-24" : "pb-28 md:pb-36"
         }`}
       >
@@ -467,7 +545,7 @@ export function Stage({
                     ariaLabel={`${tmpl.name} ${PIECE_TITLE[k].toLowerCase()} in ${fabric.name}`}
                     className="max-h-full max-w-full object-contain transition-transform duration-500 group-hover:scale-[1.02]"
                   />
-                  <span className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.2em] text-ink/55 transition-colors group-hover:text-ink">
+                  <span className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.2em] text-ink/55 transition-colors group-hover:text-ink">
                     <PieceGarmentIcon piece={k} size={12} />
                     <span>{tmpl.name}</span>
                   </span>
@@ -601,7 +679,7 @@ export function Stage({
               aria-pressed={pieces[effectiveView]}
               onClick={() => onTogglePiece(effectiveView)}
               title={`${pieces[effectiveView] ? "Remove" : "Include"} ${PIECE_TITLE[effectiveView].toLowerCase()} in suit`}
-              className={`ml-1 shrink-0 cursor-pointer border px-3.5 py-2.5 text-[10px] font-semibold uppercase tracking-[0.16em] transition-colors ${
+              className={`ml-1 shrink-0 cursor-pointer border px-3.5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] transition-colors ${
                 pieces[effectiveView]
                   ? "border-ink bg-ink text-ivory hover:bg-transparent hover:text-ink"
                   : "border-ink/35 bg-white text-ink hover:border-ink hover:bg-ink hover:text-ivory"
@@ -626,11 +704,11 @@ export function Stage({
         <p className="pointer-events-none mt-0.5 truncate text-[14px] font-medium text-ink md:mt-1 md:text-[16px]">
           {fabric.name}
         </p>
-        <p className="pointer-events-none mt-0.5 hidden truncate text-[11px] text-slate xl:block">
+        <p className="pointer-events-none mt-0.5 hidden truncate text-sm text-slate xl:block">
           {activeSummary}
         </p>
         {effectiveView === "design" && focusedTemplate.sampleAttribution && (
-          <p className="mt-1 hidden text-[10px] text-slate xl:block">
+          <p className="mt-1 hidden text-xs text-slate xl:block">
             Sample:{" "}
             <a
               href="https://commons.wikimedia.org/wiki/File:Man%27s_suit_jacket.jpg"
@@ -656,3 +734,4 @@ export function Stage({
     </div>
   );
 }
+

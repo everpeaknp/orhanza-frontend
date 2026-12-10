@@ -36,7 +36,7 @@ export default async function ProductPage({ params }: Props) {
   return (
     <>
       <div className="container-x pb-12 pt-24 md:pb-20 md:pt-32">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="mx-auto mb-6 flex max-w-[70rem] flex-wrap items-center justify-between gap-x-4 gap-y-3 md:mb-8">
         <nav aria-label="Breadcrumb" className="text-sm text-slate">
           <Link href="/shop" className="hover:underline">Shop</Link> <span aria-hidden>/</span>{" "}
           <Link href={`/shop?gender=${p.gender}`} className="hover:underline">{genderLabel(p.gender)}</Link> <span aria-hidden>/</span>{" "}
@@ -45,15 +45,15 @@ export default async function ProductPage({ params }: Props) {
         <Link href="/custom-made" className="btn btn-outline shrink-0 !px-4 !py-2.5 text-xs sm:!px-5 sm:!py-3 sm:text-sm">Custom made <span aria-hidden>→</span></Link>
         </div>
 
-        <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16">
+        <div className="mx-auto grid max-w-[70rem] gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-12 xl:gap-20">
           <Gallery name={p.name} image={p.image} flat={p.flat} />
 
-          <div className="lg:sticky lg:top-28 lg:self-start">
+          <div className="min-w-0 lg:sticky lg:top-28 lg:self-start">
             <h1 className="h-display text-[clamp(2.2rem,4.4vw,4rem)]">{p.name}</h1>
             <p className="mt-2 text-slate">Made to measure · priced after consultation</p>
-            <p className="mt-6 max-w-lg leading-relaxed">{p.lines.join(" ")}</p>
+            <p className="mt-6 leading-relaxed">{p.lines.join(" ")}</p>
 
-            <dl className="mt-8 grid max-w-lg grid-cols-2 gap-x-6">
+            <dl className="mt-6 grid grid-cols-2 gap-x-6">
               {facts.map(([k, v]) => (
                 <div key={k} className="border-b border-charcoal/10 py-3">
                   <dt className="label-micro text-slate">{k}</dt>
@@ -62,7 +62,7 @@ export default async function ProductPage({ params }: Props) {
               ))}
             </dl>
 
-            <ProductActions itemKey={p.key} />
+            <ProductActions itemKey={p.key} gender={p.gender} />
           </div>
         </div>
       </div>

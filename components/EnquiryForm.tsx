@@ -11,9 +11,13 @@ const serviceOptions = ["Suit", "Shirt", "Coat-pant", "Wedding wear", "Fabric co
 const field = "w-full rounded-[10px] border border-transparent bg-field px-4 py-3 text-base md:text-[0.95rem] outline-none transition-colors placeholder:text-charcoal/40 focus:border-gold focus:bg-white";
 
 export function EnquiryForm() {
-  const { items, fitProfiles, pendingFitProfile, setPendingFitProfile } = useShortlist();
+  const { items, fitProfiles, pendingFitProfile, setPendingFitProfile, productPreferences } = useShortlist();
   const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
-  const shortlisted = items.map((s) => resolveSaved(s)?.name).filter(Boolean) as string[];
+  const shortlisted = items.flatMap(key => {
+    const item = resolveSaved(key);
+    if (!item) return [];
+    return [productPreferences[key] ? `${item.name} (${productPreferences[key]})` : item.name];
+  });
   const fitProfileEnquiries = items.flatMap((key) => {
     const profile = fitProfiles[key];
     if (!profile) return [];

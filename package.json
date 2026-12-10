@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test tests/suit-studio-api.test.mts"
+    "test": "node --test tests/*.test.mts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.7",

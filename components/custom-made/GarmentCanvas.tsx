@@ -777,6 +777,14 @@ export function renderScaledComposite(
           }
         }
 
+        // Prevent highlight blowout on bright/ivory/pastel fabrics while preserving weave & fold depth
+        const texLum = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
+        const brightRatio = smoothstep(130, 230, texLum);
+        if (mult > 1) {
+          mult = 1 + (mult - 1) * (1 - 0.88 * brightRatio);
+        }
+        finalSheen *= 1 - brightRatio;
+
         curR = curR * (1 - effectiveCloth) + softByte(cr * mult + finalSheen) * effectiveCloth;
         curG = curG * (1 - effectiveCloth) + softByte(cg * mult + finalSheen) * effectiveCloth;
         curB = curB * (1 - effectiveCloth) + softByte(cb * mult + finalSheen) * effectiveCloth;
@@ -827,9 +835,9 @@ export const GarmentCanvas = forwardRef<
     if (!c) return;
     const rect = c.getBoundingClientRect();
     if (rect.height < 16) return;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const targetH = Math.min(MASTER_MAX, Math.max(240, Math.round(rect.height * dpr)));
-    setPixelHeight((prev) => (Math.abs(prev - targetH) > 8 ? targetH : prev));
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    const targetH = Math.min(760, Math.max(240, Math.round(rect.height * dpr)));
+    setPixelHeight((prev) => (Math.abs(prev - targetH) > 12 ? targetH : prev));
   }, []);
 
   useEffect(() => {
@@ -876,21 +884,29 @@ export const GarmentCanvas = forwardRef<
     const token = ++renderToken.current;
     const safeH = Math.max(1, template.h || 800);
     const safeW = Math.max(1, template.w || 800);
-    const targetH = pixelHeight || 680;
+    const targetH = pixelHeight || 640;
     const targetW = Math.max(1, Math.round((targetH * safeW) / safeH));
 
+    let rafId = 0;
     Promise.all([prepareGarment(template), prepareTexture(fabric.image)])
       .then(([prep, tex]) => {
-        const c = canvasRef.current;
-        if (!c || token !== renderToken.current) return;
-        const frame = renderScaledComposite(prep, template, fabric, tex, details, original, targetW, targetH);
-        if (c.width !== targetW || c.height !== targetH) {
-          c.width = targetW;
-          c.height = targetH;
-        }
-        c.getContext("2d")!.putImageData(frame, 0, 0);
+        if (token !== renderToken.current) return;
+        rafId = requestAnimationFrame(() => {
+          const c = canvasRef.current;
+          if (!c || token !== renderToken.current) return;
+          const frame = renderScaledComposite(prep, template, fabric, tex, details, original, targetW, targetH);
+          if (c.width !== targetW || c.height !== targetH) {
+            c.width = targetW;
+            c.height = targetH;
+          }
+          c.getContext("2d")!.putImageData(frame, 0, 0);
+        });
       })
       .catch(() => {});
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [template, fabric, details, original, pixelHeight]);
 
   const safeH = Math.max(1, template.h || 800);
