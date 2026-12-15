@@ -10,9 +10,9 @@
  *     with `baseLuminance`, `protectWhite`, `exclude` regions, `lapel` grain rotation / black satin contrast, and `button` finishes.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import type { Fabric } from "@/lib/custom-made";
+import { WHITE_COTTON, type Fabric } from "@/lib/custom-made";
 import {
-  BUTTON_FINISHES,
+  buttonFinish,
   DEFAULT_DETAILS,
   type GarmentRegion,
   type GarmentTemplate,
@@ -618,7 +618,7 @@ export function renderScaledComposite(
   } = prep;
   const out = new Uint8ClampedArray(outW * outH * 4);
 
-  const btnSpec = BUTTON_FINISHES.find((b) => b.id === details.buttonFinish) ?? BUTTON_FINISHES[0];
+  const btnSpec = buttonFinish(details.buttonFinish);
   const btnRgb = btnSpec.hex ? hexRgb(btnSpec.hex) : null;
   const baseRgb = hexRgb(fabric.hex);
   const clothLum = 0.2126 * baseRgb[0] + 0.7152 * baseRgb[1] + 0.0722 * baseRgb[2];
@@ -633,6 +633,7 @@ export function renderScaledComposite(
   const tileH = tileW * (tex ? tex.aspect : 1);
   const lod = tex ? Math.max(0, Math.log2(tex.levels[0].w / tileW) - 0.15) : 0;
   const mirrorShirt = template.piece === "shirt" && fabric.kind === "photo";
+  const whiteShirt = template.piece === "shirt" && fabric.slug === WHITE_COTTON.slug;
   const inset = tex ? 0.5 / tex.levels[Math.min(tex.levels.length - 1, Math.ceil(lod))].w : 0;
   const buttonLuminance = template.piece === "shirt" && template.builtin ? 190 : template.cutoutWhiteBg ? 52 : 85;
 
@@ -751,6 +752,14 @@ export function renderScaledComposite(
               cb = cb * (1 - lapCov) + sampLapel[2] * lapCov;
             }
           }
+        } else if (whiteShirt) {
+          // Leave room for highlights on the white cloth and retain the shirt's own weave.
+          const level = 208 * Math.sqrt(shade);
+          cr = level;
+          cg = level + 1;
+          cb = level + 3;
+          mult = 1;
+          finalSheen = 0;
         } else {
           // Suit Studio procedural / solid-colour fabric rendering
           const wobble = Math.sin(y * 0.017) * (1.3 / tileW);

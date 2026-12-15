@@ -118,6 +118,11 @@ export function StudioEditorCanvas({
   onTriggerUpload?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const magnifierRef = useRef<HTMLDivElement>(null);
+  const magnifierCanvasRef = useRef<HTMLCanvasElement>(null);
+  const [magnifier, setMagnifier] = useState(false);
+  const [magnification, setMagnification] = useState(4);
   const viewport = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(false);
@@ -127,6 +132,8 @@ export function StudioEditorCanvas({
     setZoom(1);
     setPan(false);
     panStart.current = null;
+    cursorRef.current = null;
+    if (magnifierRef.current) magnifierRef.current.style.display = "none";
   }, [draft.imageUrl]);
   const sourceImageDataRef = useRef<ImageData | null>(null);
   const silhouetteRef = useRef<SilhouetteAnalysis | null>(null);
@@ -381,7 +388,36 @@ export function StudioEditorCanvas({
       }
       ctx.restore();
     }
-  }, [autoFitSilhouette, brushSize, drawingOutline, getCanvasBox, outlinePoints, regionKind, tool]);
+    // Sample the finished editor frame, including live masks, vertices and brush edges.
+    const lens = magnifierCanvasRef.current;
+    const panel = magnifierRef.current;
+    const host = editorRef.current;
+    if (panel) panel.style.display = magnifier && cursor && !pan && !livePreview ? "block" : "none";
+    if (magnifier && cursor && lens && panel && host && !pan && !livePreview) {
+      const hostBox = host.getBoundingClientRect();
+      const pointerX = box.left + cursor[0] * box.width - hostBox.left;
+      const onLeft = pointerX > hostBox.width / 2;
+      panel.style.left = onLeft ? "8px" : "auto";
+      panel.style.right = onLeft ? "auto" : "8px";
+      const lx = lens.getContext("2d");
+      if (lx) {
+        const cropW = (lens.getBoundingClientRect().width / magnification) * w / box.width;
+        const cropH = (lens.getBoundingClientRect().height / magnification) * h / box.height;
+        lx.clearRect(0, 0, lens.width, lens.height);
+        lx.fillStyle = "#f1f1f1";
+        lx.fillRect(0, 0, lens.width, lens.height);
+        lx.imageSmoothingEnabled = true;
+        // Out-of-image areas stay blank instead of shifting the crosshair at an edge.
+        lx.drawImage(c, cursor[0] * w - cropW / 2, cursor[1] * h - cropH / 2, cropW, cropH, 0, 0, lens.width, lens.height);
+        lx.beginPath();
+        const mid = lens.width / 2;
+        lx.moveTo(mid - 16, mid); lx.lineTo(mid + 16, mid);
+        lx.moveTo(mid, mid - 16); lx.lineTo(mid, mid + 16);
+        lx.strokeStyle = "white"; lx.lineWidth = 5; lx.stroke();
+        lx.strokeStyle = "#1b1b1d"; lx.lineWidth = 2; lx.stroke();
+      }
+    }
+  }, [autoFitSilhouette, brushSize, drawingOutline, getCanvasBox, outlinePoints, regionKind, tool, magnifier, magnification, pan, livePreview]);
 
   const queueRender = useCallback(() => {
     if (rafQueuedRef.current) return;
@@ -819,7 +855,14 @@ export function StudioEditorCanvas({
       viewport.current.scrollTop = panStart.current.top + panStart.current.y - e.clientY;
       return;
     }
-    if (livePreview || !photoReady) return;
+    if (livePreview || !photoReady || (pan && zoom > 1)) return;
+    const box = getCanvasBox();
+    if (!e.currentTarget.hasPointerCapture(e.pointerId) &&
+      (e.clientX < box.left || e.clientX > box.left + box.width || e.clientY < box.top || e.clientY > box.top + box.height)) {
+      cursorRef.current = null;
+      queueRender();
+      return;
+    }
     const p = toNormalizedPoint(e.clientX, e.clientY);
     cursorRef.current = p;
 
@@ -1010,7 +1053,7 @@ export function StudioEditorCanvas({
   }
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
+    <div ref={editorRef} className="relative flex h-full w-full items-center justify-center overflow-hidden">
       {livePreview && photoReady ? (
         <GarmentCanvas
           template={draftTemplate}
@@ -1040,11 +1083,32 @@ export function StudioEditorCanvas({
         </div>
       </div>
       {photoReady && !livePreview && (
-        <div role="group" aria-label="Canvas zoom" className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-ink/15 bg-white px-1 text-xs shadow-sm">
+        <div role="group" aria-label="Canvas zoom and magnifier" className="absolute right-2 top-2 z-10 flex max-w-[95%] flex-wrap items-center justify-end gap-1 rounded-md border border-ink/15 bg-white px-1 text-xs shadow-sm">
+          <button type="button" aria-label="Magnifier" aria-pressed={magnifier}
+            title="Show a magnified view at the pointer while masking"
+            onClick={() => setMagnifier((value) => !value)}
+            className="min-h-9 cursor-pointer border-r border-ink/15 px-2 aria-pressed:bg-ink aria-pressed:text-white">
+            Magnifier
+          </button>
+          {magnifier && (
+            <select aria-label="Magnification" value={magnification}
+              onChange={(e) => setMagnification(Number(e.target.value))}
+              className="h-9 cursor-pointer border-r border-ink/15 bg-white px-1">
+              {[2, 4, 8].map((factor) => <option key={factor} value={factor}>{factor}×</option>)}
+            </select>
+          )}
           <button type="button" aria-label="Zoom out" disabled={zoom === 1} onClick={() => setZoom(z => z - 0.5)} className="size-9 disabled:opacity-35">−</button>
           <button type="button" aria-label="Reset zoom to fit" onClick={() => { setZoom(1); setPan(false); }} className="h-9 min-w-10">{zoom * 100}%</button>
           <button type="button" aria-label="Zoom in" disabled={zoom === 4} onClick={() => setZoom(z => z + 0.5)} className="size-9 disabled:opacity-35">+</button>
           {zoom > 1 && <button type="button" aria-pressed={pan} onClick={() => setPan(v => !v)} className="h-9 rounded px-2 aria-pressed:bg-ink aria-pressed:text-white">Pan</button>}
+        </div>
+      )}
+      {photoReady && !livePreview && magnifier && (
+        <div ref={magnifierRef} aria-hidden="true"
+          style={{ display: "none", position: "absolute", bottom: 8, right: 8, width: "clamp(112px, 26vw, 180px)", maxWidth: "46%", pointerEvents: "none", border: "1px solid #1b1b1d", background: "white", boxShadow: "0 2px 12px #0003" }}>
+          <canvas ref={magnifierCanvasRef} width={360} height={360} data-magnifier
+            style={{ display: "block", width: "100%", aspectRatio: "1" }} />
+          <div style={{ padding: "4px 8px", fontSize: 11, color: "#1b1b1d", borderTop: "1px solid #ddd" }}>{magnification}× · {tool === "outline" ? "Outline detail" : "Mask detail"}</div>
         </div>
       )}
 

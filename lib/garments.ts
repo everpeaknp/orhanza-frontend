@@ -94,13 +94,24 @@ export const REGION_COLOURS: Record<RegionKind, string> = {
 };
 
 export const BUTTON_FINISHES = [
-  { id: "original", name: "Signature horn", hex: null },
-  { id: "charcoal", name: "Charcoal", hex: "#293137" },
-  { id: "horn", name: "Horn brown", hex: "#795038" },
+  { id: "original", name: "Original", hex: null },
+  { id: "white", name: "White", hex: "#ffffff" },
   { id: "ivory", name: "Ivory", hex: "#d6c5a0" },
+  { id: "horn", name: "Horn brown", hex: "#795038" },
+  { id: "navy", name: "Navy", hex: "#182e59" },
+  { id: "charcoal", name: "Charcoal", hex: "#293137" },
+  { id: "black", name: "Black", hex: "#111111" },
 ] as const;
 
-export type ButtonFinishId = (typeof BUTTON_FINISHES)[number]["id"];
+export type ButtonFinishId = (typeof BUTTON_FINISHES)[number]["id"] | `#${string}`;
+
+export function buttonFinish(value = ""): { id: ButtonFinishId; name: string; hex: string | null } {
+  if (/^#[0-9a-f]{6}$/i.test(value)) {
+    const hex = value.toLowerCase() as `#${string}`;
+    return { id: hex, name: hex.toUpperCase(), hex };
+  }
+  return BUTTON_FINISHES.find((b) => b.id === value) ?? BUTTON_FINISHES.find((b) => b.id === DEFAULT_DETAILS.buttonFinish)!;
+}
 
 export type TailoringDetails = {
   contrastLapel: boolean;
@@ -663,19 +674,16 @@ export const garmentsFor = (piece: PieceKey, extra: GarmentTemplate[] = []) => [
 export const DEFAULT_STYLES: Styles = { jacket: "havana", trousers: "side-adjuster", waistcoat: "peak-four", shirt: "spread-collar" };
 
 export const getGarment = (piece: PieceKey, id?: string | null, extra: GarmentTemplate[] = []): GarmentTemplate =>
-  extra.find((g) => g.id === id) ??
-  (id === SUIT_STUDIO_SAMPLE.id ? SUIT_STUDIO_SAMPLE : undefined) ??
+  extra.find((g) => g.piece === piece && !g.standalone && g.id === id) ??
   GARMENTS.find((g) => g.piece === piece && g.id === id) ??
   GARMENTS.find((g) => g.piece === piece && g.id === DEFAULT_STYLES[piece])!;
 
-export const parseStyles = (sp: Partial<Record<PieceKey, string | undefined>>): Styles => ({
-  jacket: getGarment("jacket", sp.jacket).id,
-  trousers: getGarment("trousers", sp.trousers).id,
-  waistcoat: getGarment("waistcoat", sp.waistcoat).id,
-  shirt: getGarment("shirt", sp.shirt).id,
-});
-
-export const stylesQuery = (s: Styles) =>
-  PIECE_ORDER.filter((p) => s[p] !== DEFAULT_STYLES[p])
-    .map((p) => `&${p}=${encodeURIComponent(s[p])}`)
-    .join("");
+export function parseStyles(sp: Partial<Styles>): Styles {
+  const styles = { ...DEFAULT_STYLES };
+  for (const piece of PIECE_ORDER) {
+    const id = sp[piece];
+    // Keep saved template IDs until the client has fetched the owner's catalogue.
+    styles[piece] = typeof id === "string" && /^[a-f0-9-]{36}$/.test(id) ? id : getGarment(piece, id).id;
+  }
+  return styles;
+}

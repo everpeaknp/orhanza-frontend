@@ -11,13 +11,16 @@
  */
 import Lenis from "lenis";
 import { cancelFrame, frame } from "motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { KineticNumber } from "@/components/motion";
 import {
   BUTTON_FINISHES,
+  buttonFinish,
+  type ButtonFinishId,
   DEFAULT_DETAILS,
   garmentsFor,
   getGarment,
+  PIECE_ORDER,
   PIECE_TITLE,
   SUIT_STUDIO_SAMPLE,
   type GarmentTemplate,
@@ -27,10 +30,12 @@ import {
 import {
   DELIVERY_TEXT,
   PIECE_PRICE,
+  WHITE_COTTON,
   formatNpr,
   type Fabric,
   type Gender,
   type PieceKey,
+  type PieceFabrics,
   type Pieces,
 } from "@/lib/custom-made";
 import { FabricGrid } from "./FabricGrid";
@@ -53,7 +58,114 @@ const Icon = ({ d }: { d: string }) => (
   </svg>
 );
 
+function ButtonPreview({ colour, custom = false }: { colour: string | null; custom?: boolean }) {
+  const id = useId();
+  const base = colour ?? "#c7b9a7";
+  return (
+    <svg width="40" height="40" viewBox="0 0 48 48" aria-hidden="true" className="cm-button-preview" style={{ display: "block", width: 40, height: 40, flexShrink: 0 }}>
+      <defs>
+        <radialGradient id={id}>
+          {custom ? (
+            <>
+              <stop offset="0" stopColor="#ffd68b" />
+              <stop offset="0.45" stopColor="#ed7d96" />
+              <stop offset="1" stopColor="#627fca" />
+            </>
+          ) : (
+            <>
+              <stop offset="0" stopColor={base} />
+              <stop offset="0.8" stopColor={base} />
+              <stop offset="1" stopColor="#ffffff" stopOpacity="0.35" />
+            </>
+          )}
+        </radialGradient>
+      </defs>
+      <circle cx="24" cy="25" r="20" fill="#000" opacity="0.1" />
+      <circle cx="24" cy="23" r="20" fill={base} stroke="#000" strokeOpacity="0.25" />
+      <circle cx="24" cy="23" r="17" fill={`url(#${id})`} stroke="#000" strokeOpacity="0.18" />
+      <path d="M10 19a15 15 0 0 1 27-5" stroke="white" opacity="0.45" fill="none" strokeWidth="1.4" />
+      {[[21, 20], [27, 20], [21, 26], [27, 26]].map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="1.7" fill="#161616" stroke="white" strokeOpacity="0.3" strokeWidth="0.5" />
+      ))}
+    </svg>
+  );
+}
+
+function ButtonColours({ value, onChange }: {
+  value: ButtonFinishId;
+  onChange: (colour: ButtonFinishId) => void;
+}) {
+  const finish = buttonFinish(value);
+  const custom = value.startsWith("#");
+  const optionStyle: CSSProperties = {
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 0,
+    minHeight: 90,
+    padding: "10px 4px",
+    gap: 8,
+    boxSizing: "border-box",
+  };
+  const labelStyle: CSSProperties = {
+    display: "block",
+    width: "100%",
+    fontSize: 11,
+    lineHeight: "16px",
+    textAlign: "center",
+    overflowWrap: "anywhere",
+  };
+  return (
+    <div role="group" aria-label="Button colour" className="cm-button-colours">
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="font-medium">Button colour</span>
+        <span className="text-slate" aria-live="polite">{finish.name}</span>
+      </div>
+      <div className="cm-button-options" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginTop: 12 }}>
+        {BUTTON_FINISHES.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            aria-label={`${b.name} buttons`}
+            aria-pressed={value === b.id}
+            onClick={() => onChange(b.id)}
+            className="cm-button-option"
+            style={optionStyle}
+          >
+            <ButtonPreview colour={b.hex} />
+            <span style={labelStyle}>{b.name}</span>
+          </button>
+        ))}
+        <label
+          className="cm-button-option cm-custom-button-option"
+          data-selected={custom}
+          style={optionStyle}
+        >
+          <ButtonPreview colour={custom ? value : null} custom={!custom} />
+          <span style={labelStyle}>Custom</span>
+          <input
+            aria-label="Custom button colour"
+            type="color"
+            value={finish.hex ?? "#ffffff"}
+            onChange={(event) => onChange(buttonFinish(event.target.value).id)}
+            className="cm-button-colour-input"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 export function Panel(props: {
+  activeStep: 1 | 2 | 3 | 4;
+  setActiveStep: (step: 1 | 2 | 3 | 4) => void;
+  pieceFabrics: PieceFabrics;
+  currentPiece: PieceKey;
+  onTarget: (piece: PieceKey) => void;
+  onMatchFabric: () => void;
   fabrics: Fabric[];
   allCategories: string[];
   currentFabric: Fabric;
@@ -82,6 +194,7 @@ export function Panel(props: {
   onFinish: () => void;
 }) {
   const {
+    activeStep, setActiveStep, pieceFabrics, currentPiece, onTarget, onMatchFabric,
     fabrics,
     allCategories,
     currentFabric,
@@ -115,7 +228,9 @@ export function Panel(props: {
   const [showSearch, setShowSearch] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const [studioPieceFilter, setStudioPieceFilter] = useState<PieceKey>("jacket");
-  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0 });
+  }, [activeStep]);
   const [finishError, setFinishError] = useState(false);
 
   // Every Jacket, Waistcoat & Trouser studio photo + Classic patch-pocket sample + saved CMS templates
@@ -132,19 +247,12 @@ export function Panel(props: {
     return studioDesigns.filter((d) => d.piece === studioPieceFilter);
   }, [studioDesigns, studioPieceFilter]);
 
-  const activePieces = PANEL_PIECE_ORDER.filter((k) => pieces[k]);
-  const inspectedTemplates: GarmentTemplate[] =
-    view === "design"
-      ? [standaloneDesign]
-      : view === "ensemble"
-      ? (activePieces.length ? activePieces : (["jacket"] as PieceKey[])).map((k) =>
-          getGarment(k, styles[k], savedDesigns)
-        )
-      : [getGarment(view, styles[view], savedDesigns)];
+  const activePieces = PIECE_ORDER.filter((k) => pieces[k]);
+  const inspectedTemplate = view === "design" ? standaloneDesign : getGarment(currentPiece, styles[currentPiece], savedDesigns);
 
-  const hasLapelRegion = inspectedTemplates.some((t) => t.regions.some((r) => r.kind === "lapel"));
-  const hasButtonRegion = inspectedTemplates.some((t) => t.regions.some((r) => r.kind === "button"));
-  const buttonName = BUTTON_FINISHES.find((b) => b.id === details.buttonFinish)?.name ?? "Charcoal";
+  const hasLapelRegion = inspectedTemplate.regions.some((r) => r.kind === "lapel");
+  const hasButtonRegion = inspectedTemplate.regions.some((r) => r.kind === "button");
+  const buttonName = buttonFinish(details.buttonFinish).name;
 
   const finish = () => {
     if (!Object.values(pieces).some(Boolean)) {
@@ -253,6 +361,32 @@ export function Panel(props: {
             })}
           </nav>
 
+          {(activeStep === 1 || activeStep === 4) && (
+            <div className="mb-4 border-b border-ink/10 pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-ink">
+                  Editing {view === "design" && standaloneDesign.standalone ? standaloneDesign.name : PIECE_TITLE[currentPiece]}
+                </span>
+                {activeStep === 1 && view === "ensemble" && activePieces.some((k) => pieceFabrics[k].slug !== selected) && (
+                  <button type="button" onClick={onMatchFabric} className="cursor-pointer text-xs underline underline-offset-2">
+                    Apply cloth to all
+                  </button>
+                )}
+              </div>
+              {view === "ensemble" && activePieces.length > 1 && (
+                <div role="group" aria-label="Choose garment to edit" className="mt-2 flex gap-1">
+                  {activePieces.map((key) => (
+                    <button key={key} type="button" aria-pressed={currentPiece === key} onClick={() => onTarget(key)}
+                      className="flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 border border-ink/15 py-1.5 text-[11px] aria-pressed:border-ink aria-pressed:bg-ink/[0.05]">
+                      <PieceGarmentIcon piece={key} size={16} />
+                      {PIECE_TITLE[key]}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* 01 — Cloth / Compact Fabric Selection */}
           {activeStep === 1 && (
           <section aria-labelledby="cm-fabric-h" className="cm-fade">
@@ -267,7 +401,7 @@ export function Panel(props: {
                 <p className="mt-1 text-[13px] text-slate">
                   {currentFabric.kind === "upload"
                     ? "Saved swatch · reused across designs"
-                    : currentFabric.kind && currentFabric.kind !== "photo"
+                    : currentFabric.slug !== WHITE_COTTON.slug && currentFabric.kind && currentFabric.kind !== "photo"
                     ? "Suit Studio illustrative sample"
                     : `${currentFabric.category} · ${formatNpr(currentFabric.priceNpr)}`}
                 </p>
@@ -329,6 +463,10 @@ export function Panel(props: {
                 <p className="py-10 text-center text-[12px] text-slate">No fabrics match. Try another word or category.</p>
               )}
             </div>
+
+            {hasButtonRegion && currentPiece !== "trousers" && (
+              <ButtonColours value={details.buttonFinish} onChange={(buttonFinish) => onChangeDetails({ buttonFinish })} />
+            )}
 
             {/* Pattern size & angle */}
             <div className="mt-5 space-y-2.5 border border-ink/12 bg-ink/[0.015] p-3">
@@ -429,7 +567,7 @@ export function Panel(props: {
                           </button>
                           <span className="truncate text-[11px] text-slate">· {activeGarment.name}</span>
                         </div>
-                        <p className="mt-1 text-[11px] leading-snug text-slate">{PIECE_COPY[pieceKey]}</p>
+                        <p className="mt-1 text-[11px] leading-snug text-slate">{enabled ? pieceFabrics[pieceKey].name : PIECE_COPY[pieceKey]}</p>
                         <p className="mt-1 text-[11px] font-medium text-ink/80">Making {formatNpr(PIECE_PRICE[pieceKey])}</p>
                       </div>
 
@@ -525,7 +663,7 @@ export function Panel(props: {
             </div>
 
             {/* Filter by Jacket / Waistcoat / Trousers icons */}
-            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
               {PANEL_PIECE_ORDER.map((pk) => (
                 <button
                   key={pk}
@@ -567,7 +705,7 @@ export function Panel(props: {
                       loading="lazy"
                       className="h-16 w-full bg-[#f7f7f7] object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                     />
-                    <span className="mt-1.5 flex items-center gap-1 text-[9px] uppercase tracking-[0.12em] text-slate">
+                  <span className="mt-1.5 flex items-center gap-1 text-[9px] uppercase tracking-[0.12em] text-slate">
                       <PieceGarmentIcon piece={d.piece} size={10} />
                       <span>{PIECE_TITLE[d.piece]}</span>
                     </span>
@@ -605,12 +743,10 @@ export function Panel(props: {
             </h2>
 
             {/* Lapel finish */}
-            <div className="mt-3.5">
+            {hasLapelRegion && <div className="mt-3.5">
               <p className="text-[12px] font-medium text-ink">Lapel finish</p>
               <p className="mt-0.5 text-[11px] text-slate">
-                {hasLapelRegion
-                  ? "Applies to marked lapel regions."
-                  : "This garment has no marked lapel regions."}
+                Applies to marked lapel regions.
               </p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {[
@@ -636,57 +772,22 @@ export function Panel(props: {
                   );
                 })}
               </div>
-            </div>
-
-            {/* Button finish */}
-            {hasButtonRegion && (
-              <div className="mt-5">
-                <div className="flex items-baseline justify-between">
-                  <p className="text-[12px] font-medium text-ink">Button colour</p>
-                  <span className="text-[11px] text-slate">{buttonName}</span>
-                </div>
-                <div className="mt-2 grid grid-cols-4 gap-1.5">
-                  {BUTTON_FINISHES.map((b) => {
-                    const on = details.buttonFinish === b.id;
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => onChangeDetails({ buttonFinish: b.id })}
-                        className={`flex cursor-pointer flex-col items-center border px-1.5 py-2 text-center transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
-                          on ? "border-ink bg-ink/[0.03]" : "border-ink/18 bg-white hover:border-ink/45"
-                        }`}
-                      >
-                        <span
-                          aria-hidden
-                          className="h-4 w-4 border border-ink/25"
-                          style={{
-                            background: b.hex ?? "conic-gradient(from 45deg, #2b241f, #5d4636, #241e1a, #5d4636)",
-                          }}
-                        />
-                        <span className="mt-1.5 text-[9.5px] leading-tight text-ink">{b.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            </div>}
 
             {/* Summary & About the preview */}
             <div className="mt-6 border border-ink/15 bg-ink/[0.02] p-3">
               <strong className="block truncate text-[12px] font-medium text-ink">
-                {view === "design" ? standaloneDesign.name : "Custom Ensemble"} · {currentFabric.name}
+                {inspectedTemplate.name} · {currentFabric.name}
               </strong>
               <span className="mt-0.5 block text-[11px] text-slate">
-                {details.contrastLapel && hasLapelRegion ? "Black satin lapel" : "Matching fabric"} · {buttonName} buttons
+                {details.contrastLapel && hasLapelRegion ? "Black satin lapel" : "Matching fabric"}{hasButtonRegion && ` · ${buttonName} buttons`}
               </span>
             </div>
 
             <details className="mt-4 border-t border-ink/12 pt-3 text-[11px] text-slate">
               <summary className="cursor-pointer font-medium text-ink">About the preview</summary>
               <p className="mt-1.5 leading-relaxed">
-                Photographic material preview with no AI generation or 3D model.
+                Fabric and colour are shown on a studio image of your chosen style.
               </p>
               <p className="mt-1.5 text-[10px]">
                 Included sample:{" "}

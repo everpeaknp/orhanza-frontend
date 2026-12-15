@@ -1,4 +1,5 @@
-import { parseSavedKey, configQuery } from "./custom-made";
+import { getFabric, parseSavedKey } from "./custom-made";
+import { PIECE_ORDER, PIECE_TITLE } from "./garments";
 import { looks } from "./lookbook-data";
 import { shopProducts } from "./shop";
 
@@ -11,11 +12,17 @@ import { lookKey } from "./saved-key";
 export function resolveSaved(key: string): Saved | null {
   const c = parseSavedKey(key);
   if (c) {
+    const selected = PIECE_ORDER.filter((k) => c.pieces[k]);
+    if (!selected.length) return null;
+    const slug = c.choices[selected[0]].slug;
+    const fabric = getFabric(slug);
+    const mixed = selected.some((k) => c.choices[k].slug !== slug);
     return {
       key,
-      name: `Custom suit — ${c.fabric.name}`,
-      image: c.fabric.image || c.fabric.thumb,
-      href: `/custom-made?${configQuery(c.fabric.slug, c.pieces, c.gender)}`,
+      name: mixed ? selected.map((k) => PIECE_TITLE[k]).join(" · ") :
+        `Custom ${selected.length === 1 ? PIECE_TITLE[selected[0]].toLowerCase() : "suit"} — ${slug.startsWith("saved-") ? "Saved fabric" : fabric.name}`,
+      image: slug.startsWith("saved-") ? "/custom-made/ui/skeleton-suit.svg" : fabric.image || fabric.thumb,
+      href: `/custom-made?${c.query}`,
       position: "center",
     };
   }

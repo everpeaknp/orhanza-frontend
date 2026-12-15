@@ -12,12 +12,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShortlist } from "@/components/ShortlistProvider";
 import {
   ALL_BUILTIN_FABRICS,
-  configQuery,
+  WHITE_COTTON,
+  commissionLinks,
+  mapPieces,
   genderLabel,
   getFabric,
   makeCustomColourFabric,
   recordToFabric,
-  savedKey,
+  type PieceChoices,
   totalNpr,
   type Fabric,
   type Gender,
@@ -26,7 +28,6 @@ import {
 } from "@/lib/custom-made";
 import type { FitRecommendation } from "@/lib/fit-advisor";
 import {
-  DEFAULT_DETAILS,
   DEFAULT_STYLES,
   getGarment,
   PIECE_ORDER,
@@ -202,14 +203,14 @@ function hasVisibleMainFabricPixels(regions: GarmentRegion[]): boolean {
 }
 
 export function CustomMade({
-  initialFabric,
+  initialChoices,
   initialPieces,
   initialGender = "men",
   initialStyles = DEFAULT_STYLES,
   initialMode = "preview",
   initialCmsSection = "designs",
 }: {
-  initialFabric: string;
+  initialChoices: PieceChoices;
   initialPieces: Pieces;
   initialGender?: Gender;
   initialStyles?: Styles;
@@ -228,21 +229,32 @@ export function CustomMade({
   const [savedFabrics, setSavedFabrics] = useState<Fabric[]>([]);
 
   // Customer Preview configurator state
-  const [fabricSlug, setFabricSlug] = useState(initialFabric);
-  const [customColourFabric, setCustomColourFabric] = useState<Fabric | null>(() =>
-    initialFabric.startsWith("custom-colour-")
-      ? makeCustomColourFabric(`#${initialFabric.slice("custom-colour-".length)}`)
-      : null
-  );
+  const [choices, setChoices] = useState(initialChoices);
+  const [activeStep, setActiveStep] = useState<1 | 2 | 3 | 4>(1);
+  const [target, setTarget] = useState<PieceKey>(() => PIECE_ORDER.find((k) => initialPieces[k]) ?? "jacket");
+  const [studioChoice, setStudioChoice] = useState(initialChoices[target]);
   const [pieces, setPieces] = useState<Pieces>(initialPieces);
   const [styles, setStyles] = useState<Styles>(initialStyles);
-  const [details, setDetails] = useState<TailoringDetails>(DEFAULT_DETAILS);
   const [gender, setGender] = useState<Gender>(initialGender);
   const [standaloneDesign, setStandaloneDesign] = useState<GarmentTemplate>(SUIT_STUDIO_SAMPLE);
   const [view, setView] = useState<StageView>(() => {
     const count = PIECE_ORDER.filter((k) => initialPieces[k]).length;
-    return count > 1 ? "ensemble" : (PIECE_ORDER.find((k) => initialPieces[k]) ?? "jacket");
+    return count === 1 ? target : "ensemble";
   });
+  const studioOnly = view === "design" && standaloneDesign.standalone;
+  const currentPiece = view === "ensemble"
+    ? (pieces[target] ? target : PIECE_ORDER.find((k) => pieces[k]) ?? target)
+    : view === "design" ? standaloneDesign.piece : view;
+  const { slug: fabricSlug, details } = studioOnly ? studioChoice : choices[currentPiece];
+  const updateChoice = useCallback((patch: Partial<PieceChoices[PieceKey]>) => {
+    if (studioOnly) setStudioChoice((prev) => ({ ...prev, ...patch }));
+    else setChoices((prev) => ({ ...prev, [currentPiece]: { ...prev[currentPiece], ...patch } }));
+  }, [studioOnly, currentPiece]);
+  const focusView = (next: StageView) => {
+    if (next !== "design" && next !== "ensemble") setTarget(next);
+    setView(next);
+  };
+  const { query: config, key: fitKey } = commissionLinks(choices, pieces, gender, styles);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -320,50 +332,48 @@ export function CustomMade({
   }, [refreshCatalogue]);
 
   // Combined fabric catalogue
-  const extraFabrics = useMemo(() => {
-    const extras: Fabric[] = [...savedFabrics];
-    if (customColourFabric) extras.push(customColourFabric);
-    if (draftPreviewFabric) extras.unshift(draftPreviewFabric);
-    return extras;
-  }, [savedFabrics, customColourFabric, draftPreviewFabric]);
-
   const allFabrics = useMemo(() => {
     const list: Fabric[] = [];
     if (draftPreviewFabric) list.push(draftPreviewFabric);
     list.push(...savedFabrics, ...ALL_BUILTIN_FABRICS);
-    if (customColourFabric) list.push(customColourFabric);
+    const slugs = new Set([...PIECE_ORDER.map((k) => choices[k].slug), studioChoice.slug]);
+    for (const slug of slugs) if (slug.startsWith("custom-colour-")) list.push(getFabric(slug));
     return list;
-  }, [draftPreviewFabric, savedFabrics, customColourFabric]);
+  }, [draftPreviewFabric, savedFabrics, choices, studioChoice]);
 
   const allCategories = useMemo(
     () => Array.from(new Set(allFabrics.map((f) => f.category))),
     [allFabrics]
   );
 
-  const fabric = useMemo(
-    () => getFabric(fabricSlug, extraFabrics),
-    [fabricSlug, extraFabrics]
+  const pieceFabrics = useMemo(
+    () => mapPieces((k) => getFabric(choices[k].slug, allFabrics)),
+    [choices, allFabrics]
   );
+  const fabric = studioOnly ? getFabric(fabricSlug, allFabrics) : pieceFabrics[currentPiece];
 
   const total = totalNpr(pieces);
   const visibleFabrics = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return allFabrics.filter(
+    const catalogue = currentPiece === "shirt"
+      ? [WHITE_COTTON, ...allFabrics.filter((f) => f !== WHITE_COTTON)]
+      : allFabrics;
+    return catalogue.filter(
       (f) => (!category || f.category === category) && (!q || f.name.toLowerCase().includes(q))
     );
-  }, [allFabrics, query, category]);
+  }, [allFabrics, query, category, currentPiece]);
 
   // Decode initial garment silhouettes + selected cloth swatch before fading out skeleton
-  const first = useRef({ fabric, pieces, styles });
+  const first = useRef({ pieceFabrics, pieces, styles });
   useEffect(() => {
     let alive = true;
-    const { fabric: f, pieces: p, styles: s } = first.current;
+    const { pieceFabrics: cloths, pieces: p, styles: s } = first.current;
     const activeKeys = PIECE_ORDER.filter((k) => p[k]);
     const keysToLoad: PieceKey[] = activeKeys.length ? activeKeys : ["jacket"];
     const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
     const assets = Promise.race([
       Promise.all([
-        f.image ? prepareTexture(f.image) : Promise.resolve(null),
+        ...keysToLoad.map((k) => prepareTexture(cloths[k].image)),
         ...keysToLoad.map((k) => prepareGarment(getGarment(k, s[k]))),
       ]),
       wait(3500),
@@ -381,13 +391,13 @@ export function CustomMade({
       mounted.current = true;
       return;
     }
-    if (fabricSlug === "draft-fabric") return;
+    if (config.includes("draft-fabric")) return;
     window.history.replaceState(
       window.history.state,
       "",
-      `${window.location.pathname}?${configQuery(fabricSlug, pieces, gender, styles)}`
+      `${window.location.pathname}?${config}`
     );
-  }, [fabricSlug, pieces, gender, styles]);
+  }, [config]);
 
   // Browser unload warning when CMS draft has unsaved changes
   useEffect(() => {
@@ -447,49 +457,58 @@ export function CustomMade({
 
   const selectFabric = useCallback(
     (slug: string) => {
-      const next = getFabric(slug, extraFabrics);
-      setFabricSlug(next.slug);
-      if (next.image) void prepareTexture(next.image);
-      if (typeof next.repeat === "number" || typeof next.rotation === "number") {
-        setDetails((prev) => ({
-          ...prev,
-          repeatValue: next.repeat ?? prev.repeatValue,
-          patternAngle: next.rotation ?? prev.patternAngle,
-        }));
+      const next = getFabric(slug, allFabrics);
+      updateChoice({
+        slug: next.slug,
+        details: {
+          ...details,
+          repeatValue: next.repeat ?? details.repeatValue,
+          patternAngle: next.rotation ?? details.patternAngle,
+        },
+      });
+      if (mode === "preview" && !studioOnly && !pieces[currentPiece]) {
+        setPieces((prev) => ({ ...prev, [currentPiece]: true }));
       }
+      if (next.image) void prepareTexture(next.image);
     },
-    [extraFabrics]
+    [allFabrics, updateChoice, details, mode, studioOnly, pieces, currentPiece]
   );
 
   const handlePickSolidColour = useCallback((hex: string) => {
-    const custom = makeCustomColourFabric(hex);
-    setCustomColourFabric(custom);
-    setFabricSlug(custom.slug);
-  }, []);
+    selectFabric(makeCustomColourFabric(hex).slug);
+  }, [selectFabric]);
 
-  const togglePiece = useCallback((k: PieceKey) => {
-    setPieces((prev) => {
-      const next = { ...prev, [k]: !prev[k] };
-      const active = PIECE_ORDER.filter((x) => next[x]);
-      setView(active.length > 1 ? "ensemble" : (active[0] ?? k));
-      return next;
-    });
-  }, []);
+  const togglePiece = (k: PieceKey) => {
+    const next = { ...pieces, [k]: !pieces[k] };
+    setPieces(next);
+    setTarget(next[k] ? k : PIECE_ORDER.find((piece) => next[piece]) ?? k);
+    setView("ensemble");
+  };
 
-  const selectStyle = useCallback((piece: PieceKey, styleId: string) => {
+  const selectStyle = useCallback((piece: PieceKey, styleId: string, keepAll = false) => {
     setStyles((prev) => ({ ...prev, [piece]: styleId }));
     setPieces((prev) => (prev[piece] ? prev : { ...prev, [piece]: true }));
-    setView(piece);
+    setTarget(piece);
+    if (!keepAll) setView(piece);
   }, []);
 
   const selectStandaloneDesign = useCallback((tmpl: GarmentTemplate) => {
+    if (!tmpl.standalone) selectStyle(tmpl.piece, tmpl.id, true);
     setStandaloneDesign(tmpl);
     setView("design");
     void prepareGarment(tmpl);
-  }, []);
+  }, [selectStyle]);
 
   const changeDetails = useCallback((patch: Partial<TailoringDetails>) => {
-    setDetails((prev) => ({ ...prev, ...patch }));
+    updateChoice({ details: { ...details, ...patch } });
+    if (patch.buttonFinish && mode === "preview" && !studioOnly && !pieces[currentPiece]) {
+      setPieces((prev) => ({ ...prev, [currentPiece]: true }));
+    }
+  }, [updateChoice, details, mode, studioOnly, pieces, currentPiece]);
+
+  const replaceFabric = useCallback((from: string, to: string) => {
+    setChoices((prev) => mapPieces((k) => prev[k].slug === from ? { ...prev[k], slug: to } : prev[k]));
+    setStudioChoice((prev) => prev.slug === from ? { ...prev, slug: to } : prev);
   }, []);
 
   // ── CMS DESIGN TEMPLATE EDITOR HANDLERS ──
@@ -896,7 +915,7 @@ export function CustomMade({
         };
         setUploadedFabricDraft(draftInfo);
         setDraftPreviewFabric(previewFab);
-        setFabricSlug("draft-fabric");
+        updateChoice({ slug: "draft-fabric" });
         setFabricError("");
         void prepareTexture(processed.imageUrl);
         showToast("Swatch loaded. Preview it on the stage, then save it to your catalogue.");
@@ -904,7 +923,7 @@ export function CustomMade({
         setFabricError(err instanceof Error ? err.message : "Could not open fabric swatch.");
       }
     },
-    [details.patternAngle, details.repeatValue, showToast]
+    [details.patternAngle, details.repeatValue, showToast, updateChoice]
   );
 
   const handleChangeUploadedFabricDraft = useCallback((patch: Partial<UploadedFabricDraft>) => {
@@ -968,7 +987,7 @@ export function CustomMade({
         const refreshed = await refreshCatalogue();
         const savedFab =
           refreshed?.customFabs.find((f) => f.id === created.id) ?? recordToFabric(created);
-        setFabricSlug(savedFab.slug);
+        replaceFabric("draft-fabric", savedFab.slug);
         showToast("Fabric saved and available across all your designs.");
       } catch (err: unknown) {
         setFabricError(err instanceof Error ? err.message : "Could not save fabric.");
@@ -976,7 +995,7 @@ export function CustomMade({
         setSaving(false);
       }
     },
-    [details.patternAngle, details.repeatValue, draftPreviewFabric?.hex, refreshCatalogue, saving, showToast, uploadedFabricDraft]
+    [details.patternAngle, details.repeatValue, draftPreviewFabric?.hex, refreshCatalogue, replaceFabric, saving, showToast, uploadedFabricDraft]
   );
 
   const handleDeleteSavedFabric = useCallback(
@@ -984,16 +1003,14 @@ export function CustomMade({
       if (!f.id) return;
       try {
         await studioApi(`/api/fabrics/${f.id}`, { method: "DELETE" });
-        if (fabricSlug === f.slug) {
-          setFabricSlug(ALL_BUILTIN_FABRICS[0].slug);
-        }
+        replaceFabric(f.slug, ALL_BUILTIN_FABRICS[0].slug);
         await refreshCatalogue();
         showToast(`Deleted fabric "${f.name}".`);
       } catch (err: unknown) {
         showToast(err instanceof Error ? err.message : "Could not delete fabric.");
       }
     },
-    [fabricSlug, refreshCatalogue, showToast]
+    [replaceFabric, refreshCatalogue, showToast]
   );
 
   // Keyboard shortcuts for CMS editor (Ctrl/Cmd+Z undo, Enter finish outline, Escape cancel outline, Backspace undo point)
@@ -1032,18 +1049,16 @@ export function CustomMade({
   }, [drawingOutline, editing, handleFinishOutline, livePreview, saving, undoStroke]);
 
   // Fit Advisor integration
-  const fitKey = savedKey(fabric.slug, pieces, gender);
   const recommendation = (appliedProfileKey === fitKey ? appliedProfile : null) ?? fitProfiles[fitKey] ?? null;
 
   const applyFitProfile = useCallback(
     (profile: FitRecommendation) => {
-      const key = savedKey(fabric.slug, pieces, gender);
       setAppliedProfile(profile);
-      setAppliedProfileKey(key);
-      if (has(key)) setFitProfile(key, profile);
+      setAppliedProfileKey(fitKey);
+      if (has(fitKey)) setFitProfile(fitKey, profile);
       setFitAdvisorOpen(false);
     },
-    [fabric.slug, pieces, gender, has, setFitProfile]
+    [fitKey, has, setFitProfile]
   );
 
   const clearAppliedProfile = useCallback(() => {
@@ -1052,7 +1067,7 @@ export function CustomMade({
   }, []);
 
   const activeTemplateId =
-    view === "design" ? standaloneDesign.id : styles[view === "ensemble" ? "jacket" : view];
+    view === "design" ? standaloneDesign.id : styles[currentPiece];
 
   return (
     <section
@@ -1072,6 +1087,11 @@ export function CustomMade({
           </span>
         </div>
 
+        {mode === "preview" && (
+          <button type="button" onClick={() => setFitAdvisorOpen(true)} className="border border-ink/25 px-3 py-2 text-xs md:hidden">
+            Fit advisor
+          </button>
+        )}
         {initialMode === "cms" && (
           <nav aria-label="Suit Studio workspace" className="flex border border-ink/15 bg-ink/[0.03] p-0.5">
             <button
@@ -1145,13 +1165,20 @@ export function CustomMade({
           }`}
         >
           <Stage
+            choices={choices}
+            pieceFabrics={pieceFabrics}
+            currentPiece={currentPiece}
+            onTarget={(piece) => {
+              setTarget(piece);
+              setActiveStep(1);
+            }}
             onPreviewColour={handlePickSolidColour}
             fabric={fabric}
             pieces={pieces}
             styles={styles}
             details={details}
             view={view}
-            onView={setView}
+            onView={focusView}
             onTogglePiece={togglePiece}
             onSelectStyle={selectStyle}
             onSelectStandaloneDesign={selectStandaloneDesign}
@@ -1202,7 +1229,7 @@ export function CustomMade({
             <button
               type="button"
               onClick={() => setFitAdvisorOpen(true)}
-              className="fixed bottom-20 right-4 z-20 flex cursor-pointer items-center gap-3 border border-ink/25 bg-white/90 px-3.5 py-2.5 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-ink backdrop-blur-sm transition-colors duration-300 hover:border-ink hover:bg-ink hover:text-ivory focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold md:absolute md:bottom-6 md:right-7"
+              className="absolute bottom-6 right-7 z-20 hidden cursor-pointer items-center gap-3 border border-ink/25 bg-white/90 px-3.5 py-2.5 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-ink backdrop-blur-sm transition-colors duration-300 hover:border-ink hover:bg-ink hover:text-ivory focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold md:flex"
             >
               <span>Find your starting block</span>
               <span aria-hidden>→</span>
@@ -1212,6 +1239,12 @@ export function CustomMade({
 
         {mode === "preview" ? (
           <Panel
+            activeStep={activeStep}
+            setActiveStep={setActiveStep}
+            pieceFabrics={pieceFabrics}
+            currentPiece={currentPiece}
+            onTarget={setTarget}
+            onMatchFabric={() => setChoices((prev) => mapPieces((k) => pieces[k] ? { ...prev[k], slug: fabricSlug } : prev[k]))}
             fabrics={visibleFabrics}
             allCategories={allCategories}
             currentFabric={fabric}
@@ -1232,7 +1265,7 @@ export function CustomMade({
             details={details}
             onChangeDetails={changeDetails}
             view={view}
-            onFocusPiece={setView}
+            onFocusPiece={focusView}
             savedDesigns={savedDesigns}
             standaloneDesign={standaloneDesign}
             onSelectStandaloneDesign={selectStandaloneDesign}
@@ -1352,17 +1385,19 @@ export function CustomMade({
       <FinishSheet
         open={sheet}
         onClose={() => setSheet(false)}
-        fabric={fabric}
+        pieceFabrics={pieceFabrics}
+        choices={choices}
+        config={config}
+        shortlistKey={fitKey}
         pieces={pieces}
         styles={styles}
-        details={details}
         gender={gender}
         total={total}
         reduce={reduce}
         recommendation={recommendation}
         onClearAppliedProfile={clearAppliedProfile}
         savedDesigns={savedDesigns}
-        activeStandaloneDesign={view === "design" ? standaloneDesign : null}
+        activeStandaloneDesign={studioOnly ? standaloneDesign : null}
       />
 
       {/* Fit Advisor Drawer */}

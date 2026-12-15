@@ -6,18 +6,20 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { EASE_OUT, KineticNumber } from "@/components/motion";
 import { useShortlist } from "@/components/ShortlistProvider";
-import { BUTTON_FINISHES, type GarmentTemplate, type Styles, type TailoringDetails } from "@/lib/garments";
+import { buttonFinish, getGarment, type GarmentTemplate, type Styles } from "@/lib/garments";
 import { useLenis } from "@/lib/lenis";
-import { configQuery, DELIVERY_TEXT, genderLabel, lineItems, savedKey, type Fabric, type Gender, type Pieces } from "@/lib/custom-made";
+import { DELIVERY_TEXT, genderLabel, lineItems, type PieceChoices, type PieceFabrics, type Gender, type Pieces } from "@/lib/custom-made";
 import type { FitRecommendation } from "@/lib/fit-advisor";
 
 export function FinishSheet({
   open,
   onClose,
-  fabric,
+  pieceFabrics,
+  choices,
+  config,
+  shortlistKey: key,
   pieces,
   styles,
-  details,
   gender,
   total,
   reduce,
@@ -28,10 +30,12 @@ export function FinishSheet({
 }: {
   open: boolean;
   onClose: () => void;
-  fabric: Fabric;
+  pieceFabrics: PieceFabrics;
+  choices: PieceChoices;
+  config: string;
+  shortlistKey: string;
   pieces: Pieces;
   styles: Styles;
-  details: TailoringDetails;
   gender: Gender;
   total: number;
   reduce: boolean;
@@ -42,9 +46,8 @@ export function FinishSheet({
 }) {
   const { has, toggle, setFitProfile, setPendingFitProfile } = useShortlist();
   const lenis = useLenis();
-  const key = savedKey(fabric.slug, pieces, gender);
   const saved = has(key);
-  const buttonName = BUTTON_FINISHES.find((b) => b.id === details.buttonFinish)?.name ?? "Charcoal";
+  const items = lineItems(pieces, styles, savedDesigns);
 
   const toggleSaved = () => {
     if (saved) {
@@ -109,30 +112,24 @@ export function FinishSheet({
             </div>
 
             <div data-lenis-prevent className="flex-1 overflow-y-auto px-6 py-6">
-              <div className="flex items-center gap-4">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={fabric.thumb} alt="" width={64} height={64} className="h-16 w-16 border border-ink/10 object-cover" />
-                <div>
-                  <p className="text-[15px] font-medium text-ink">{fabric.name}</p>
-                  <p className="mt-0.5 text-[12px] text-slate">
-                    {fabric.category} · {genderLabel(gender)}
-                  </p>
-                  <p className="mt-1 text-[11px] text-slate">
-                    {details.contrastLapel ? "Black satin lapel" : "Matching lapel"} · {buttonName} buttons
-                  </p>
-                  {activeStandaloneDesign && (
-                    <p className="mt-1 text-[11px] text-ink/80">
-                      Design reference: {activeStandaloneDesign.name}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <ul className="mt-6 divide-y divide-ink/12 border-y border-ink/12">
-                {lineItems(pieces, styles, savedDesigns).map((i) => (
+              <p className="text-sm text-slate">{genderLabel(gender)} · {items.length} {items.length === 1 ? "piece" : "pieces"}</p>
+              {activeStandaloneDesign && <p className="mt-1 text-xs text-slate">Design reference: {activeStandaloneDesign.name}</p>}
+              <ul className="mt-3 divide-y divide-ink/12 border-y border-ink/12">
+                {items.map((i) => {
+                  const fabric = pieceFabrics[i.key];
+                  const details = choices[i.key].details;
+                  const { regions } = getGarment(i.key, styles[i.key], savedDesigns);
+                  const finishes = [
+                    regions.some((r) => r.kind === "lapel") && (details.contrastLapel ? "Black satin lapel" : "Matching lapel"),
+                    regions.some((r) => r.kind === "button") && `${buttonFinish(details.buttonFinish).name} buttons`,
+                  ].filter(Boolean).join(" · ");
+                  return (
                   <li key={i.key} className="flex items-start justify-between gap-4 py-3.5 text-[14px] text-ink">
-                    <div>
+                    <img src={fabric.thumb} alt="" width={40} height={40} className="size-10 shrink-0 border border-ink/10 object-cover" />
+                    <div className="min-w-0 flex-1">
                       <span className="block font-medium">{i.label}</span>
+                      <span className="block text-[13px]">{fabric.name}</span>
+                      {finishes && <span className="block text-[11px] text-slate">{finishes}</span>}
                       <span className="mt-0.5 block text-[11px] text-slate">{i.detail}</span>
                     </div>
                     <span className="inline-flex shrink-0 items-center gap-[0.3em] text-slate">
@@ -140,7 +137,8 @@ export function FinishSheet({
                       <KineticNumber value={i.price} group play duration={0.9} stagger={0.04} />
                     </span>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
 
               <p className="mt-5 flex justify-between text-[17px] font-medium tracking-[-0.01em] text-ink">
@@ -160,7 +158,7 @@ export function FinishSheet({
 
             <div className="space-y-3 border-t border-ink/12 p-6">
               <Link
-                href={`/contact?${configQuery(fabric.slug, pieces, gender, styles)}#book`}
+                href={`/contact?${config}#book`}
                 onClick={() => {
                   if (recommendation) setPendingFitProfile(recommendation);
                   onClose();

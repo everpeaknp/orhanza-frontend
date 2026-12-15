@@ -1,6 +1,6 @@
 /** Custom Made — typed fabric catalogue (Orhanza swatches + Suit Studio procedural & CMS uploaded swatches), pricing, and URL/shortlist helpers. */
 import manifest from "../public/custom-made/manifest.json";
-import { DEFAULT_STYLES, getGarment, PIECE_ORDER, PIECE_TITLE, stylesQuery, type GarmentTemplate, type Styles } from "./garments";
+import { buttonFinish, DEFAULT_DETAILS, DEFAULT_STYLES, getGarment, PIECE_ORDER, PIECE_TITLE, type GarmentTemplate, type Styles, type TailoringDetails } from "./garments";
 import type { StudioFabricRecord } from "./suit-studio-server";
 
 export type FabricKind = "photo" | "upload" | "solid" | "stripe" | "check" | "custom-colour";
@@ -24,6 +24,13 @@ export type Fabric = {
 
 export type PieceKey = "jacket" | "trousers" | "waistcoat" | "shirt";
 export type Pieces = Record<PieceKey, boolean>;
+export type PieceChoices = Record<PieceKey, { slug: string; details: TailoringDetails }>;
+export type PieceFabrics = Record<PieceKey, Fabric>;
+export type ChoiceParams = Partial<Record<"fabric" | `${PieceKey}Fabric` | `${PieceKey}Details`, string>>;
+
+export function mapPieces<T>(fn: (piece: PieceKey) => T): Record<PieceKey, T> {
+  return Object.fromEntries(PIECE_ORDER.map((k) => [k, fn(k)])) as Record<PieceKey, T>;
+}
 export type Gender = "men" | "women";
 
 /* ── PRICES (NPR) ─────────────────────────────────────────────────────────────────────────────── */
@@ -134,7 +141,20 @@ export const STUDIO_SEED_FABRICS: Fabric[] = [
   },
 ];
 
-export const ALL_BUILTIN_FABRICS: Fabric[] = [...fabrics, ...STUDIO_SEED_FABRICS];
+export const WHITE_COTTON: Fabric = {
+  slug: "white-cotton",
+  id: "white-cotton",
+  name: "White Cotton",
+  category: "Shirting",
+  hex: "#ffffff",
+  priceNpr: fabrics.find((f) => f.slug === "sky-blue-cotton")!.priceNpr,
+  image: "",
+  thumb: proceduralSwatchDataUri("#ffffff"),
+  kind: "solid",
+  builtin: true,
+};
+
+export const ALL_BUILTIN_FABRICS: Fabric[] = [...fabrics, ...STUDIO_SEED_FABRICS, WHITE_COTTON];
 
 export function makeCustomColourFabric(hex: string): Fabric {
   const normalized = /^#[0-9a-fA-F]{6}$/.test(hex) ? hex.toLowerCase() : "#344960";
@@ -212,24 +232,65 @@ export const totalNpr = (pieces: Pieces) =>
 export const piecesList = (p: Pieces) => PIECE_ORDER.filter((piece) => p[piece]).join(",");
 
 export const parsePieces = (s?: string | null): Pieces => {
+  if (s === "none") return mapPieces(() => false);
   if (!s) return { jacket: true, trousers: true, waistcoat: false, shirt: false };
   const l = s.split(",");
   const parsed = { jacket: l.includes("jacket"), trousers: l.includes("trousers"), waistcoat: l.includes("waistcoat"), shirt: l.includes("shirt") };
   return PIECE_ORDER.some((piece) => parsed[piece]) ? parsed : { jacket: true, trousers: true, waistcoat: false, shirt: false };
 };
 
-export const configQuery = (slug: string, p: Pieces, gender: Gender = "men", styles: Styles = DEFAULT_STYLES) =>
-  `fabric=${encodeURIComponent(slug)}&pieces=${piecesList(p)}${gender === "women" ? "&gender=women" : ""}${stylesQuery(styles)}`;
+function fabricSlug(value?: string) {
+  if (typeof value !== "string") return fabrics[0].slug;
+  // Uploaded swatches are resolved when the owner's catalogue has loaded.
+  return /^saved-[a-f0-9-]{36}$/.test(value) ? value : getFabric(value).slug;
+}
 
-/** Key used in ShortlistProvider: "custom:<fabric>:<pieces joined by +>[:women]". */
-export const savedKey = (slug: string, p: Pieces, gender: Gender = "men") =>
-  `custom:${slug}:${piecesList(p).split(",").join("+")}${gender === "women" ? ":women" : ""}`;
+export function parseChoices(params: ChoiceParams): PieceChoices {
+  return mapPieces((piece) => {
+    const raw = params[`${piece}Details`];
+    const [button, lapel, repeat, angle] = typeof raw === "string" ? raw.split(",") : [];
+    return {
+      slug: fabricSlug(params[`${piece}Fabric`] ?? params.fabric),
+      details: {
+        buttonFinish: buttonFinish(button).id,
+        contrastLapel: lapel === "1",
+        repeatValue: Number(repeat) >= 8 && Number(repeat) <= 100 ? Number(repeat) : DEFAULT_DETAILS.repeatValue,
+        patternAngle: Number(angle) >= -45 && Number(angle) <= 180 ? Number(angle) : DEFAULT_DETAILS.patternAngle,
+      },
+    };
+  });
+}
+
+const detailCode = (d: TailoringDetails) =>
+  [d.buttonFinish, Number(d.contrastLapel), d.repeatValue, d.patternAngle].join(",");
+
+/** Keep single-cloth links and saved keys compatible. Only included pieces affect the order. */
+export function commissionLinks(choices: PieceChoices, pieces: Pieces, gender: Gender, styles: Styles) {
+  const selected = PIECE_ORDER.filter((k) => pieces[k]);
+  const slug = choices[selected[0] ?? "jacket"].slug;
+  const extras = new URLSearchParams();
+  for (const k of selected) {
+    const choice = choices[k];
+    if (styles[k] !== DEFAULT_STYLES[k]) extras.set(k, styles[k]);
+    if (choice.slug !== slug) extras.set(`${k}Fabric`, choice.slug);
+    if (detailCode(choice.details) !== detailCode(DEFAULT_DETAILS)) extras.set(`${k}Details`, detailCode(choice.details));
+  }
+  const query = `fabric=${encodeURIComponent(slug)}&pieces=${piecesList(pieces) || "none"}${gender === "women" ? "&gender=women" : ""}`;
+  const key = `custom:${slug}:${selected.join("+")}${gender === "women" ? ":women" : ""}`;
+  return {
+    query: extras.size ? `${query}&${extras}` : query,
+    key: extras.size ? `${key}?${extras}` : key,
+  };
+}
 
 export function parseSavedKey(key: string) {
-  const [tag, slug, pcs, g] = key.split(":");
+  const [base, extra] = key.split("?");
+  const [tag, slug, pcs, g] = base.split(":");
   if (tag !== "custom" || !slug) return null;
-  const fabric = slug.startsWith("custom-colour-")
-    ? makeCustomColourFabric(`#${slug.slice("custom-colour-".length)}`)
-    : ALL_BUILTIN_FABRICS.find((f) => f.slug === slug);
-  return fabric ? { fabric, pieces: parsePieces((pcs ?? "").split("+").join(",")), gender: parseGender(g) } : null;
+  const pieces = parsePieces(pcs?.replaceAll("+", ","));
+  const params = Object.fromEntries(new URLSearchParams(extra));
+  const choices = parseChoices({ ...params, fabric: slug });
+  const styles = mapPieces((k) => params[k] || DEFAULT_STYLES[k]);
+  const { query } = commissionLinks(choices, pieces, parseGender(g), styles);
+  return { pieces, choices, query };
 }
