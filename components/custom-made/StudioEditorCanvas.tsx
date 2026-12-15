@@ -154,6 +154,7 @@ export function StudioEditorCanvas({
   const lastAutoSelectRef = useRef<number>(autoSelectTrigger);
   const vertexDragRef = useRef<{ regionId: string; pointIndex: number } | null>(null);
   const rafQueuedRef = useRef(false);
+  const renderEditorRef = useRef<() => void>(() => {});
 
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -419,14 +420,15 @@ export function StudioEditorCanvas({
     }
   }, [autoFitSilhouette, brushSize, drawingOutline, getCanvasBox, outlinePoints, regionKind, tool, magnifier, magnification, pan, livePreview]);
 
+  renderEditorRef.current = renderEditor;
   const queueRender = useCallback(() => {
     if (rafQueuedRef.current) return;
     rafQueuedRef.current = true;
     requestAnimationFrame(() => {
       rafQueuedRef.current = false;
-      renderEditor();
+      renderEditorRef.current();
     });
-  }, [renderEditor]);
+  }, []);
 
   // Decode draft source photograph whenever `draft.imageUrl` changes
   useEffect(() => {
@@ -473,7 +475,7 @@ export function StudioEditorCanvas({
         setLoading(false);
         setPhotoReady(true);
         onPhotoReadyChange(true);
-        requestAnimationFrame(() => renderEditor());
+        requestAnimationFrame(() => renderEditorRef.current());
       })
       .catch((err: unknown) => {
         if (!alive) return;
@@ -574,6 +576,10 @@ export function StudioEditorCanvas({
     outlinePoints,
     regionKind,
     autoFitSilhouette,
+    magnifier,
+    magnification,
+    pan,
+    zoom,
     queueRender,
   ]);
 
