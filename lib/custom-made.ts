@@ -1,6 +1,6 @@
 /** Custom Made — typed fabric catalogue (Orhanza swatches + Suit Studio procedural & CMS uploaded swatches), pricing, and URL/shortlist helpers. */
 import manifest from "../public/custom-made/manifest.json";
-import { DEFAULT_STYLES, getGarment, PIECE_TITLE, stylesQuery, type GarmentTemplate, type Styles } from "./garments";
+import { DEFAULT_STYLES, getGarment, PIECE_ORDER, PIECE_TITLE, stylesQuery, type GarmentTemplate, type Styles } from "./garments";
 import type { StudioFabricRecord } from "./suit-studio-server";
 
 export type FabricKind = "photo" | "upload" | "solid" | "stripe" | "check" | "custom-colour";
@@ -22,14 +22,14 @@ export type Fabric = {
   revision?: number;
 };
 
-export type PieceKey = "jacket" | "trousers" | "waistcoat";
-export type Pieces = { jacket: boolean; trousers: boolean; waistcoat: boolean };
+export type PieceKey = "jacket" | "trousers" | "waistcoat" | "shirt";
+export type Pieces = Record<PieceKey, boolean>;
 export type Gender = "men" | "women";
 
 /* ── PRICES (NPR) ─────────────────────────────────────────────────────────────────────────────── */
 export const FABRIC_PRICE_OVERRIDES: Record<string, number> = {};
 export const PRICE_FACTOR = 0.5;
-export const PIECE_PRICE: Record<PieceKey, number> = { jacket: 41000, trousers: 4500, waistcoat: 3750 };
+export const PIECE_PRICE: Record<PieceKey, number> = { jacket: 41000, trousers: 4500, waistcoat: 3750, shirt: 3500 };
 export const DELIVERY_TEXT = "3–4 weeks delivery";
 
 /** Generates an inline SVG swatch thumbnail data URI for procedural & custom solid-colour fabrics. */
@@ -193,7 +193,7 @@ export const formatNpr = (n: number) => `Rs. ${n.toLocaleString("en-US")}`;
 
 export function lineItems(pieces: Pieces, styles: Styles = DEFAULT_STYLES, extraGarments: GarmentTemplate[] = []) {
   const items: { key: PieceKey; label: string; detail: string; price: number }[] = [];
-  (["jacket", "trousers", "waistcoat"] as PieceKey[]).forEach((k) => {
+  PIECE_ORDER.forEach((k) => {
     if (!pieces[k]) return;
     const g = getGarment(k, styles[k], extraGarments);
     items.push({
@@ -207,18 +207,15 @@ export function lineItems(pieces: Pieces, styles: Styles = DEFAULT_STYLES, extra
 }
 
 export const totalNpr = (pieces: Pieces) =>
-  (pieces.jacket ? PIECE_PRICE.jacket : 0) +
-  (pieces.trousers ? PIECE_PRICE.trousers : 0) +
-  (pieces.waistcoat ? PIECE_PRICE.waistcoat : 0);
+  PIECE_ORDER.reduce((total, piece) => total + (pieces[piece] ? PIECE_PRICE[piece] : 0), 0);
 
-export const piecesList = (p: Pieces) =>
-  [p.jacket && "jacket", p.trousers && "trousers", p.waistcoat && "waistcoat"].filter(Boolean).join(",");
+export const piecesList = (p: Pieces) => PIECE_ORDER.filter((piece) => p[piece]).join(",");
 
 export const parsePieces = (s?: string | null): Pieces => {
-  if (!s) return { jacket: true, trousers: true, waistcoat: false };
+  if (!s) return { jacket: true, trousers: true, waistcoat: false, shirt: false };
   const l = s.split(",");
-  const parsed = { jacket: l.includes("jacket"), trousers: l.includes("trousers"), waistcoat: l.includes("waistcoat") };
-  return parsed.jacket || parsed.trousers || parsed.waistcoat ? parsed : { jacket: true, trousers: true, waistcoat: false };
+  const parsed = { jacket: l.includes("jacket"), trousers: l.includes("trousers"), waistcoat: l.includes("waistcoat"), shirt: l.includes("shirt") };
+  return PIECE_ORDER.some((piece) => parsed[piece]) ? parsed : { jacket: true, trousers: true, waistcoat: false, shirt: false };
 };
 
 export const configQuery = (slug: string, p: Pieces, gender: Gender = "men", styles: Styles = DEFAULT_STYLES) =>

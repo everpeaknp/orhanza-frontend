@@ -417,6 +417,7 @@ export function StoreOwnerCms({
                   <option value="jacket">Jacket silhouette</option>
                   <option value="trousers">Trousers silhouette</option>
                   <option value="waistcoat">Waistcoat silhouette</option>
+                  <option value="shirt">Shirt silhouette</option>
                 </select>
               </label>
             </div>

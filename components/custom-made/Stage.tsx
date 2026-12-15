@@ -29,7 +29,7 @@ import { StudioEditorCanvas, type DraftDesign, type EditorTool, type SilhouetteI
 export type StageView = "ensemble" | PieceKey | "design";
 
 /** Display order matching user request: Jacket -> Waistcoat -> Trousers */
-const ICON_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers"];
+const ICON_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers", "shirt"];
 
 const SOFT = [0.22, 1, 0.36, 1] as const;
 
@@ -142,8 +142,9 @@ export function Stage({
     const jackets = garmentsFor("jacket", savedDesigns);
     const waistcoats = garmentsFor("waistcoat", savedDesigns);
     const trousers = garmentsFor("trousers", savedDesigns);
+    const shirts = garmentsFor("shirt", savedDesigns);
     const standaloneSaved = savedDesigns.filter((d) => d.standalone);
-    return [SUIT_STUDIO_SAMPLE, ...jackets, ...waistcoats, ...trousers, ...standaloneSaved];
+    return [SUIT_STUDIO_SAMPLE, ...jackets, ...waistcoats, ...trousers, ...shirts, ...standaloneSaved];
   }, [savedDesigns]);
 
   const filteredStudioTemplates = useMemo(() => {
@@ -415,7 +416,7 @@ export function Stage({
 
   // Piece options when inspecting a specific garment (`jacket` | `waistcoat` | `trousers`)
   const activePieceOptions =
-    effectiveView === "jacket" || effectiveView === "waistcoat" || effectiveView === "trousers"
+    effectiveView !== "ensemble" && effectiveView !== "design"
       ? garmentsFor(effectiveView, savedDesigns)
       : [];
 
@@ -517,7 +518,7 @@ export function Stage({
             animate={{ opacity: 1, scale: zoom ? 1.38 : 1 }}
             transition={{ duration: reduce ? 0 : 0.45, ease: SOFT }}
             className={`flex h-full w-full max-w-4xl items-center justify-center ${
-              ensemblePieces.length === 3 ? "gap-2 md:gap-5" : "gap-4 md:gap-10"
+              ensemblePieces.length >= 3 ? "gap-2 md:gap-5" : "gap-4 md:gap-10"
             }`}
           >
             {ensemblePieces.map((k, idx) => {
@@ -644,7 +645,7 @@ export function Stage({
         </div>
       )}
 
-      {(effectiveView === "jacket" || effectiveView === "waistcoat" || effectiveView === "trousers") && (
+      {effectiveView !== "ensemble" && effectiveView !== "design" && (
         <div className="absolute bottom-2.5 left-1/2 z-20 flex max-w-[95%] -translate-x-1/2 items-center gap-2.5 border border-ink/15 bg-white/95 p-2.5 shadow-sm backdrop-blur-sm md:bottom-6">
           <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
             {activePieceOptions.map((opt) => {
@@ -656,7 +657,9 @@ export function Stage({
                   aria-pressed={isSel}
                   title={`${opt.name} — ${opt.detail}`}
                   onClick={() => onSelectStyle?.(effectiveView, opt.id)}
-                  className={`flex shrink-0 cursor-pointer items-center gap-2.5 border px-3 py-1.5 transition-colors ${
+                  className={`flex shrink-0 cursor-pointer items-center border py-1.5 transition-colors ${
+                    effectiveView === "shirt" ? "gap-1.5 px-1.5" : "gap-2.5 px-3"
+                  } ${
                     isSel ? "border-ink bg-ink/[0.05]" : "border-ink/12 bg-white hover:border-ink/45"
                   }`}
                 >
@@ -667,7 +670,7 @@ export function Stage({
                     loading="lazy"
                     className="h-12 w-10 shrink-0 bg-[#f7f7f7] object-contain md:h-14 md:w-11"
                   />
-                  <span className="text-[11.5px] font-medium text-ink md:text-[12px]">{opt.name}</span>
+                  <span className={`text-[11.5px] font-medium text-ink md:text-[12px] ${effectiveView === "shirt" ? "w-16" : ""}`}>{opt.name}</span>
                 </button>
               );
             })}

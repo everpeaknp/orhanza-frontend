@@ -38,9 +38,10 @@ import { EnsembleIcon, PieceGarmentIcon, StudioPhotoIcon } from "./GarmentIcons"
 import type { StageView } from "./Stage";
 
 /** Piece order matching Stage icon selector: Jacket -> Waistcoat -> Trousers */
-const PANEL_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers"];
+const PANEL_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers", "shirt"];
 
 const PIECE_COPY: Record<PieceKey, string> = {
+  shirt: "Made to your measurements with your choice of collar and button finish.",
   jacket: "Full-canvas or half-canvas construction cut to your posture.",
   waistcoat: "Completes a three-piece suit or stands cleanly under an open jacket.",
   trousers: "Cut in the same cloth with clean drape through the knee.",
@@ -122,8 +123,9 @@ export function Panel(props: {
     const jackets = garmentsFor("jacket", savedDesigns);
     const waistcoats = garmentsFor("waistcoat", savedDesigns);
     const trousers = garmentsFor("trousers", savedDesigns);
+    const shirts = garmentsFor("shirt", savedDesigns);
     const standaloneSaved = savedDesigns.filter((d) => d.standalone);
-    return [SUIT_STUDIO_SAMPLE, ...jackets, ...waistcoats, ...trousers, ...standaloneSaved];
+    return [SUIT_STUDIO_SAMPLE, ...jackets, ...waistcoats, ...trousers, ...shirts, ...standaloneSaved];
   }, [savedDesigns]);
 
   const visibleStudioDesigns = useMemo(() => {
@@ -394,7 +396,7 @@ export function Panel(props: {
           <section aria-labelledby="cm-pieces-h" className="cm-fade">
             <div className="flex items-center justify-between">
               <h2 id="cm-pieces-h" className={label}>
-                02 · Jacket, Waistcoat &amp; Trousers
+                02 · Silhouettes &amp; Pieces
               </h2>
               <button
                 type="button"

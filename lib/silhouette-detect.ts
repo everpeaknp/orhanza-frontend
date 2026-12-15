@@ -18,7 +18,7 @@ export type PixelBuffer = {
   data: Uint8ClampedArray;
 };
 
-export type DetectedGarmentKind = "jacket" | "trousers" | "waistcoat" | "custom";
+export type DetectedGarmentKind = "jacket" | "trousers" | "waistcoat" | "shirt" | "custom";
 
 export type SilhouetteAnalysis = {
   /** Analysis grid dimensions */
@@ -66,6 +66,7 @@ export type AdjustedBrushSample =
 const MAX_ANALYSIS_SIDE = 240;
 
 const KIND_LABELS: Record<DetectedGarmentKind, string> = {
+  shirt: "Shirt",
   jacket: "Coat / Jacket",
   trousers: "Pant / Trousers",
   waistcoat: "Waistcoat",
@@ -364,7 +365,7 @@ function classifySilhouette(
   bbox: { minX: number; minY: number; maxX: number; maxY: number },
   pieceHint?: DetectedGarmentKind
 ): DetectedGarmentKind {
-  if (pieceHint === "jacket" || pieceHint === "trousers" || pieceHint === "waistcoat") {
+  if (pieceHint && pieceHint !== "custom") {
     return pieceHint;
   }
 

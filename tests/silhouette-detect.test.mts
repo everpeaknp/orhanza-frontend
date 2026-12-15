@@ -44,6 +44,19 @@ function fillRect(
 }
 
 describe("silhouette-detect", () => {
+  it("preserves shirt placement when detecting a long-sleeve silhouette", () => {
+    const buf = createCanvas(200, 200);
+    fillRect(buf, 0.28, 0.16, 0.72, 0.84, [160, 170, 180]);
+    fillRect(buf, 0.14, 0.22, 0.28, 0.72, [160, 170, 180]);
+    fillRect(buf, 0.72, 0.22, 0.86, 0.72, [160, 170, 180]);
+    const analysis = analyzeGarmentSilhouette(buf, "shirt");
+    assert.equal(analysis.detectedKind, "shirt");
+    assert.equal(analysis.detectedLabel, "Shirt");
+    assert.ok(analysis.contours.length > 0);
+    assert.equal(adjustBrushSample(analysis, [0.5, 0.5], 48).accepted, true);
+    assert.equal(adjustBrushSample(analysis, [0.04, 0.05], 48).accepted, false);
+  });
+
   it("limits a smart erase to the clicked marked region even on identical adjacent fabric", () => {
     const image = createCanvas(100, 100);
     fillRect(image, 0.1, 0.1, 0.9, 0.9, [45, 50, 60]);

@@ -16,6 +16,7 @@ type SearchParams = {
   jacket?: string;
   trousers?: string;
   waistcoat?: string;
+  shirt?: string;
   mode?: string;
 };
 

@@ -77,6 +77,9 @@ const hexRgb = (hex: string): [number, number, number] => {
 };
 
 const fract = (x: number) => x - Math.floor(x);
+// Meet each swatch edge with its reflection so lighting differences don't create bands.
+const mirrorRepeat = (t: number, inset: number) =>
+  Math.max(inset, Math.min(1 - inset, 1 - Math.abs(2 * fract(t / 2) - 1)));
 const noise = (x: number, y: number) => fract(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453);
 
 const softByte = (v: number) => {
@@ -629,6 +632,9 @@ export function renderScaledComposite(
     : Math.max(14, template.repeat * repeatScale * outW);
   const tileH = tileW * (tex ? tex.aspect : 1);
   const lod = tex ? Math.max(0, Math.log2(tex.levels[0].w / tileW) - 0.15) : 0;
+  const mirrorShirt = template.piece === "shirt" && fabric.kind === "photo";
+  const inset = tex ? 0.5 / tex.levels[Math.min(tex.levels.length - 1, Math.ceil(lod))].w : 0;
+  const buttonLuminance = template.piece === "shirt" && template.builtin ? 190 : template.cutoutWhiteBg ? 52 : 85;
 
   const baseRad = (details.patternAngle * Math.PI) / 180;
   const baseCos = Math.cos(baseRad);
@@ -719,7 +725,7 @@ export function renderScaledComposite(
           if (lapCov < 0.995) {
             const u = (x * baseCos - y * baseSin) / tileW + fShift;
             const v = (x * baseSin + y * baseCos) / tileH;
-            sampleTrilinear(tex, u, v, lod, sampA, sampB);
+            sampleTrilinear(tex, mirrorShirt ? mirrorRepeat(u, inset) : u, mirrorShirt ? mirrorRepeat(v, inset) : v, lod, sampA, sampB);
             cr = sampA[0];
             cg = sampA[1];
             cb = sampA[2];
@@ -792,8 +798,7 @@ export function renderScaledComposite(
 
       if (btnCov > 0.005 && btnRgb) {
         const rl = rawLum[p00] * w00 + rawLum[p10] * w10 + rawLum[p01] * w01 + rawLum[p11] * w11;
-        const btnDenom = template.cutoutWhiteBg ? 52 : 85;
-        const btnShade = Math.max(0.24, Math.min(1.85, Math.pow(Math.max(0.05, rl / btnDenom), 0.78)));
+        const btnShade = Math.max(0.24, Math.min(1.85, Math.pow(Math.max(0.05, rl / buttonLuminance), 0.78)));
         curR = curR * (1 - btnCov) + softByte(btnRgb[0] * btnShade) * btnCov;
         curG = curG * (1 - btnCov) + softByte(btnRgb[1] * btnShade) * btnCov;
         curB = curB * (1 - btnCov) + softByte(btnRgb[2] * btnShade) * btnCov;

@@ -124,6 +124,16 @@ export function StudioPhotoIcon({ className = "", size = 18 }: IconProps) {
   );
 }
 
+/** Collared shirt with a front placket and long sleeves. */
+export function ShirtIcon({ className = "", size = 18 }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d="M8.5 3.5 4.5 6 2.5 18.5l3.5 1L7.5 9v11.5h9V9L18 19.5l3.5-1-2-12.5-4-2.5L12 7 8.5 3.5Z" />
+      <path d="m8.5 3.5 1 6L12 7l2.5 2.5 1-6M12 7v13.5M11.8 12h.4M11.8 16h.4" />
+    </svg>
+  );
+}
+
 export function PieceGarmentIcon({
   piece,
   size = 18,
@@ -134,6 +144,7 @@ export function PieceGarmentIcon({
   className?: string;
 }) {
   if (piece === "jacket") return <JacketIcon size={size} className={className} />;
+  if (piece === "shirt") return <ShirtIcon size={size} className={className} />;
   if (piece === "waistcoat") return <WaistcoatIcon size={size} className={className} />;
   return <TrousersIcon size={size} className={className} />;
 }

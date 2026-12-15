@@ -4,7 +4,7 @@
  * Combines:
  *  - Suit Studio's built-in `SAMPLE` template ("Classic patch-pocket jacket" on `/assets/jacket-original.jpg` with its 7 regions)
  *  - Dynamic user-created / edited templates saved via Store Owner CMS (`/api/designs`)
- *  - Orhanza's 9 studio silhouettes across Jacket, Trousers, and Waistcoat.
+ *  - Built-in silhouettes across Jacket, Trousers, Waistcoat, and Shirt.
  */
 import type { PieceKey } from "./custom-made";
 import type { StudioDesignRecord } from "./suit-studio-server";
@@ -29,7 +29,7 @@ export type GarmentRegion = {
 export type GarmentTemplate = {
   id: string;
   piece: PieceKey;
-  /** Whether this template is a standalone custom design (vs one of the 3-piece ensemble slots). */
+  /** Whether this template is a standalone custom design (vs an ensemble slot). */
   standalone?: boolean;
   name: string;
   detail: string;
@@ -231,7 +231,46 @@ export const SUIT_STUDIO_SAMPLE: GarmentTemplate = {
   ],
 };
 
+const SHIRT_SVG = "M17 7 10 11 6 43 12 44 15 22 15 51Q24 57 33 51L33 22 36 44 42 43 38 11 31 7 24 12ZM17 7l3 9 4-4 4 4 3-9M24 12v41";
+
+function shirtTemplate(
+  id: string,
+  name: string,
+  baseLuminance: number,
+  // Source pixels. Buttons seen from the side on the cuffs are narrower.
+  buttons: [x: number, y: number, radiusX?: number, radiusY?: number][],
+): GarmentTemplate {
+  const w = 1122, h = 1402;
+  return {
+    id, name, w, h, baseLuminance,
+    piece: "shirt",
+    detail: `${name === "Button-down" ? "Button-down collar" : name} · long sleeves · single cuffs`,
+    image: `/custom-made/options/shirt/${id}.webp`,
+    repeat: 0.48,
+    builtin: true,
+    silhouetteSvg: SHIRT_SVG,
+    regions: [
+      { id: "body", name: "Shirt body, collar & sleeves", kind: "fabric", rotation: 0, points: FULL_FRAME },
+      ...buttons.map(([x, y, rx = 10.5, ry = rx], i) =>
+        buttonCircle(`btn-${i + 1}`, x / w, y / h, rx / w, (w / h) * (ry / rx))
+      ),
+    ],
+  };
+}
+
 export const GARMENTS: GarmentTemplate[] = [
+  shirtTemplate("spread-collar", "Spread collar", 112, [
+    [563, 194], [563, 301], [564, 450], [563, 604], [564, 759], [564, 915], [564, 1062], [564, 1209],
+    [59, 1290, 7, 10], [1061, 1290, 7, 10],
+  ]),
+  shirtTemplate("button-down", "Button-down", 105, [
+    [560, 193], [561, 307], [562, 456], [563, 608], [564, 763], [565, 916], [565, 1067],
+    [495, 233, 9], [627, 234, 9], [104, 1275], [1008, 1273],
+  ]),
+  shirtTemplate("mandarin-collar", "Mandarin collar", 106, [
+    [562, 164], [564, 267], [563, 412], [563, 564], [563, 715], [564, 863], [565, 1014], [564, 1159],
+    [72, 1290, 8, 10], [1048, 1290, 7, 10],
+  ]),
   /* ── JACKETS ─────────────────────────────────────────────────────────────────────────── */
   {
     id: "havana",
@@ -578,6 +617,7 @@ export const GARMENTS: GarmentTemplate[] = [
 ];
 
 const PIECE_SVGS: Record<PieceKey, string> = {
+  shirt: SHIRT_SVG,
   jacket: DEFAULT_CUSTOM_SVG,
   trousers: "M14 7h20l2 12-2 35h-7l-3-30-3 30h-7l-2-35ZM14 11h20",
   waistcoat: "M15 8 10 11l2 15-1 21 9 6 4-6 4 6 9-6-1-21 2-15-5-3-9 20Z",
@@ -586,7 +626,7 @@ const PIECE_SVGS: Record<PieceKey, string> = {
 /** Converts a saved Suit Studio API design record into a renderable `GarmentTemplate`. */
 export function recordToGarmentTemplate(record: StudioDesignRecord): GarmentTemplate {
   const piece: PieceKey =
-    record.piece === "trousers" || record.piece === "waistcoat" || record.piece === "jacket"
+    record.piece === "trousers" || record.piece === "waistcoat" || record.piece === "jacket" || record.piece === "shirt"
       ? record.piece
       : "jacket";
   const standalone = !record.piece || record.piece === "custom";
@@ -612,15 +652,15 @@ export function recordToGarmentTemplate(record: StudioDesignRecord): GarmentTemp
 }
 
 export type Styles = Record<PieceKey, string>;
-export const PIECE_ORDER: PieceKey[] = ["jacket", "trousers", "waistcoat"];
-export const PIECE_TITLE: Record<PieceKey, string> = { jacket: "Jacket", trousers: "Trousers", waistcoat: "Waistcoat" };
+export const PIECE_ORDER: PieceKey[] = ["jacket", "trousers", "waistcoat", "shirt"];
+export const PIECE_TITLE: Record<PieceKey, string> = { jacket: "Jacket", trousers: "Trousers", waistcoat: "Waistcoat", shirt: "Shirt" };
 
 export const garmentsFor = (piece: PieceKey, extra: GarmentTemplate[] = []) => [
   ...GARMENTS.filter((g) => g.piece === piece),
   ...extra.filter((g) => !g.standalone && g.piece === piece),
 ];
 
-export const DEFAULT_STYLES: Styles = { jacket: "havana", trousers: "side-adjuster", waistcoat: "peak-four" };
+export const DEFAULT_STYLES: Styles = { jacket: "havana", trousers: "side-adjuster", waistcoat: "peak-four", shirt: "spread-collar" };
 
 export const getGarment = (piece: PieceKey, id?: string | null, extra: GarmentTemplate[] = []): GarmentTemplate =>
   extra.find((g) => g.id === id) ??
@@ -632,6 +672,7 @@ export const parseStyles = (sp: Partial<Record<PieceKey, string | undefined>>): 
   jacket: getGarment("jacket", sp.jacket).id,
   trousers: getGarment("trousers", sp.trousers).id,
   waistcoat: getGarment("waistcoat", sp.waistcoat).id,
+  shirt: getGarment("shirt", sp.shirt).id,
 });
 
 export const stylesQuery = (s: Styles) =>

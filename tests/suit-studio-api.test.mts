@@ -145,6 +145,26 @@ test("saved photograph, design regions and fabric persist and are reusable", asy
   assert.equal((await response(b, "/api/designs")).body.items.length, 2);
 });
 
+test("shirt templates keep their placement through saving, reloading and editing", async (t) => {
+  const b = await setup(t);
+  const imageUrl = await asset(b);
+  const created = await response(b, "/api/designs", {
+    method: "POST",
+    body: { ...design(imageUrl), name: "Spread collar shirt", piece: "shirt" },
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.piece, "shirt");
+
+  const reloaded = await response(new LocalBucket(b.dir), `/api/designs/${created.body.id}`);
+  assert.equal(reloaded.body.piece, "shirt");
+  const edited = await response(b, `/api/designs/${created.body.id}`, {
+    method: "PUT",
+    body: { ...reloaded.body, name: "Updated shirt", expectedRevision: 1 },
+  });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.body.piece, "shirt");
+});
+
 test("template editing rejects stale revisions and preserves the latest design", async (t) => {
   const b = await setup(t);
   const imageUrl = await asset(b);

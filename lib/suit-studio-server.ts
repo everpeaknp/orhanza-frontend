@@ -86,7 +86,7 @@ export type StudioDesignRecord = {
   height: number;
   baseLuminance: number;
   protectWhite: boolean;
-  piece?: "jacket" | "trousers" | "waistcoat" | "custom";
+  piece?: "jacket" | "trousers" | "waistcoat" | "shirt" | "custom";
   detail?: string;
   regions: StudioRegionRecord[];
   revision: number;
@@ -222,7 +222,7 @@ function validateRecord(data: Record<string, unknown>, type: "designs" | "fabric
     }
     const protectWhite = !!data.protectWhite;
     const piece =
-      typeof data.piece === "string" && ["jacket", "trousers", "waistcoat", "custom"].includes(data.piece)
+      typeof data.piece === "string" && ["jacket", "trousers", "waistcoat", "shirt", "custom"].includes(data.piece)
         ? (data.piece as StudioDesignRecord["piece"])
         : undefined;
     const detail =

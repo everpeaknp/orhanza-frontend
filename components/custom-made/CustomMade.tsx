@@ -856,6 +856,7 @@ export function CustomMade({
           jacket: prev.jacket === tmpl.id ? DEFAULT_STYLES.jacket : prev.jacket,
           trousers: prev.trousers === tmpl.id ? DEFAULT_STYLES.trousers : prev.trousers,
           waistcoat: prev.waistcoat === tmpl.id ? DEFAULT_STYLES.waistcoat : prev.waistcoat,
+          shirt: prev.shirt === tmpl.id ? DEFAULT_STYLES.shirt : prev.shirt,
         }));
         await refreshCatalogue();
         showToast(`Deleted "${tmpl.name}".`);
