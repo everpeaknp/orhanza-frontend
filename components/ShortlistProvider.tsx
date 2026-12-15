@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { isFitRecommendation, type FitRecommendation } from "@/lib/fit-advisor";
 
 type Ctx = {
+  productPreferences: Record<string, string>;
+  setProductPreference: (key: string, preference: string) => void;
   items: string[];
   fitProfiles: Record<string, FitRecommendation>;
   pendingFitProfile: FitRecommendation | null;
@@ -22,6 +24,7 @@ type Ctx = {
 const ShortlistContext = createContext<Ctx | null>(null);
 const KEY = "orhanza-shortlist";
 const FIT_PROFILES_KEY = "orhanza-fit-profiles";
+const PREFERENCES_KEY = "orhanza-product-preferences";
 const OLD_FAV_KEY = "orhanza-favourites"; // retired — anything saved there is folded into the shortlist
 
 export function ShortlistProvider({ children }: { children: ReactNode }) {
@@ -29,8 +32,15 @@ export function ShortlistProvider({ children }: { children: ReactNode }) {
   const [fitProfiles, setFitProfiles] = useState<Record<string, FitRecommendation>>({});
   const [pendingFitProfile, setPendingFitProfile] = useState<FitRecommendation | null>(null);
   const [open, setOpen] = useState(false);
+  const [productPreferences, setProductPreferences] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem(PREFERENCES_KEY) ?? "{}");
+      if (stored && typeof stored === "object" && !Array.isArray(stored)) {
+        setProductPreferences(Object.fromEntries(Object.entries(stored).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length <= 80)));
+      }
+    } catch {}
     try {
       const list: string[] = JSON.parse(localStorage.getItem(KEY) ?? "[]");
       const old: string[] = JSON.parse(localStorage.getItem(OLD_FAV_KEY) ?? "[]");
@@ -54,6 +64,12 @@ export function ShortlistProvider({ children }: { children: ReactNode }) {
       }
     } catch {}
   }, []);
+
+  const setProductPreference = useCallback((key: string, preference: string) => {
+    const next = { ...productPreferences, [key]: preference };
+    setProductPreferences(next);
+    try { localStorage.setItem(PREFERENCES_KEY, JSON.stringify(next)); } catch {}
+  }, [productPreferences]);
 
   const persist = useCallback((next: string[]) => {
     setItems(next);
@@ -99,6 +115,8 @@ export function ShortlistProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => ({
+      productPreferences,
+      setProductPreference,
       items,
       fitProfiles,
       pendingFitProfile,
@@ -112,7 +130,7 @@ export function ShortlistProvider({ children }: { children: ReactNode }) {
       clear,
       show: () => setOpen(true),
     }),
-    [items, fitProfiles, pendingFitProfile, open, toggle, setFitProfile, remove, clear],
+    [items, fitProfiles, pendingFitProfile, open, toggle, setFitProfile, remove, clear, productPreferences, setProductPreference],
   );
 
   return <ShortlistContext.Provider value={value}>{children}</ShortlistContext.Provider>;

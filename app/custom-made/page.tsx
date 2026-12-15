@@ -1,23 +1,41 @@
 import type { Metadata } from "next";
-import { CustomMade } from "@/components/custom-made/CustomMade";
-import { fabrics, parseGender, parsePieces } from "@/lib/custom-made";
+import { CustomMade, type WorkspaceMode } from "@/components/custom-made/CustomMade";
+import { parseChoices, parseGender, parsePieces, type ChoiceParams } from "@/lib/custom-made";
+import { parseStyles } from "@/lib/garments";
 
 export const metadata: Metadata = {
-  title: "Custom Made — Made-to-Measure Suit Configurator",
-  description: "Choose your fabric and details to create a made-to-measure Orhanza suit.",
+  title: "Custom Made — Suit Studio & Made-to-Measure Configurator",
+  description:
+    "Create photographic garment templates, mark fabric regions in Store Owner CMS, and explore made-to-measure cloths and silhouettes.",
   alternates: { canonical: "/custom-made" },
 };
 
-type Props = { searchParams: Promise<{ fabric?: string; pieces?: string; gender?: string }> };
+type SearchParams = ChoiceParams & {
+  pieces?: string;
+  gender?: string;
+  jacket?: string;
+  trousers?: string;
+  waistcoat?: string;
+  shirt?: string;
+  mode?: string;
+  section?: string;
+};
 
-export default async function CustomMadePage({ searchParams }: Props) {
+export default async function CustomMadePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const sp = await searchParams;
-  const slug = fabrics.find((f) => f.slug === sp.fabric)?.slug ?? fabrics[0].slug;
+  const initialMode: WorkspaceMode = sp.mode === "cms" ? "cms" : "preview";
 
   return (
     <>
-      <h1 className="sr-only">Custom Made Suit Configurator</h1>
-      <CustomMade initialFabric={slug} initialPieces={parsePieces(sp.pieces)} initialGender={parseGender(sp.gender)} />
+      <h1 className="sr-only">Custom Made Suit Configurator &amp; Suit Studio</h1>
+      <CustomMade
+        initialChoices={parseChoices(sp)}
+        initialPieces={parsePieces(sp.pieces)}
+        initialGender={parseGender(sp.gender)}
+        initialStyles={parseStyles(sp)}
+        initialMode={initialMode}
+        initialCmsSection={sp.section === "fabrics" ? "fabrics" : "designs"}
+      />
     </>
   );
 }

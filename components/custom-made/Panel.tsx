@@ -1,44 +1,277 @@
 "use client";
 
 /**
- * Configuration column, one calm scroll: Fabric → Pieces → total + Finish.
- * On desktop it is the scroller (scoped Lenis) with the total/Finish bar pinned to its bottom; on mobile it flows under the
- * preview and the same bar is fixed to the bottom of the screen (safe-area aware).
+ * Compact Customer Preview configuration column (330–375px width):
+ *  - Commission (Menswear / Womenswear)
+ *  - Studio Photo Templates Strip (every Jacket, Waistcoat & Trouser studio photo + CMS templates, filterable by garment icon)
+ *  - 01 · Cloth (compact 4-column fabric swatches + Solid colour picker + Pattern size & angle)
+ *  - 02 · Silhouettes & Pieces (Jacket, Waistcoat, Trousers with garment icons & real studio photographs)
+ *  - 03 · Tailoring Details (Lapel finish, Button colour, Summary card & About the preview)
+ *  - Compact sticky Total + Review & Finish bar.
  */
 import Lenis from "lenis";
 import { cancelFrame, frame } from "motion";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { KineticNumber } from "@/components/motion";
+import {
+  BUTTON_FINISHES,
+  buttonFinish,
+  type ButtonFinishId,
+  DEFAULT_DETAILS,
+  garmentsFor,
+  getGarment,
+  PIECE_ORDER,
+  PIECE_TITLE,
+  SUIT_STUDIO_SAMPLE,
+  type GarmentTemplate,
+  type Styles,
+  type TailoringDetails,
+} from "@/lib/garments";
+import {
+  DELIVERY_TEXT,
+  PIECE_PRICE,
+  WHITE_COTTON,
+  formatNpr,
+  type Fabric,
+  type Gender,
+  type PieceKey,
+  type PieceFabrics,
+  type Pieces,
+} from "@/lib/custom-made";
 import { FabricGrid } from "./FabricGrid";
-import { DELIVERY_TEXT, PIECE_PRICE, categories, formatNpr, genderLabel, getFabric, type Fabric, type Gender, type PieceKey, type Pieces } from "@/lib/custom-made";
+import { EnsembleIcon, PieceGarmentIcon, StudioPhotoIcon } from "./GarmentIcons";
+import type { StageView } from "./Stage";
 
-const PIECES: { key: PieceKey; title: string; text: string }[] = [
-  { key: "jacket", title: "Jacket", text: "Cut and canvassed to your measures. Lapel, buttons and lining are settled with your tailor at the fitting." },
-  { key: "trousers", title: "Trousers", text: "Matching trousers in the same cloth. Adding them shows the full suit on the model." },
-  { key: "waistcoat", title: "Waistcoat", text: "A matching waistcoat for a three-piece. The preview image is coming; the price is already in your total." },
-];
+/** Piece order matching Stage icon selector: Jacket -> Waistcoat -> Trousers */
+const PANEL_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers", "shirt"];
+
+const PIECE_COPY: Record<PieceKey, string> = {
+  shirt: "Made to your measurements with your choice of collar and button finish.",
+  jacket: "Full-canvas or half-canvas construction cut to your posture.",
+  waistcoat: "Completes a three-piece suit or stands cleanly under an open jacket.",
+  trousers: "Cut in the same cloth with clean drape through the knee.",
+};
 
 const Icon = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden><path d={d} /></svg>
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" aria-hidden>
+    <path d={d} />
+  </svg>
 );
 
-export function Panel(props: {
-  fabrics: Fabric[]; total: number; selected: string; onSelect: (slug: string) => void;
-  gender: Gender; onGender: (g: Gender) => void;
-  query: string; setQuery: (q: string) => void; category: string | null; setCategory: (c: string | null) => void;
-  pieces: Pieces; onTogglePiece: (k: "trousers" | "waistcoat") => void;
-  onFinish: () => void; reduce: boolean;
+function ButtonPreview({ colour, custom = false }: { colour: string | null; custom?: boolean }) {
+  const id = useId();
+  const base = colour ?? "#c7b9a7";
+  return (
+    <svg width="40" height="40" viewBox="0 0 48 48" aria-hidden="true" className="cm-button-preview" style={{ display: "block", width: 40, height: 40, flexShrink: 0 }}>
+      <defs>
+        <radialGradient id={id}>
+          {custom ? (
+            <>
+              <stop offset="0" stopColor="#ffd68b" />
+              <stop offset="0.45" stopColor="#ed7d96" />
+              <stop offset="1" stopColor="#627fca" />
+            </>
+          ) : (
+            <>
+              <stop offset="0" stopColor={base} />
+              <stop offset="0.8" stopColor={base} />
+              <stop offset="1" stopColor="#ffffff" stopOpacity="0.35" />
+            </>
+          )}
+        </radialGradient>
+      </defs>
+      <circle cx="24" cy="25" r="20" fill="#000" opacity="0.1" />
+      <circle cx="24" cy="23" r="20" fill={base} stroke="#000" strokeOpacity="0.25" />
+      <circle cx="24" cy="23" r="17" fill={`url(#${id})`} stroke="#000" strokeOpacity="0.18" />
+      <path d="M10 19a15 15 0 0 1 27-5" stroke="white" opacity="0.45" fill="none" strokeWidth="1.4" />
+      {[[21, 20], [27, 20], [21, 26], [27, 26]].map(([x, y]) => (
+        <circle key={`${x}-${y}`} cx={x} cy={y} r="1.7" fill="#161616" stroke="white" strokeOpacity="0.3" strokeWidth="0.5" />
+      ))}
+    </svg>
+  );
+}
+
+function ButtonColours({ value, onChange }: {
+  value: ButtonFinishId;
+  onChange: (colour: ButtonFinishId) => void;
 }) {
-  const { fabrics, total, selected, onSelect, gender, onGender, query, setQuery, category, setCategory, pieces, onTogglePiece, onFinish } = props;
+  const finish = buttonFinish(value);
+  const custom = value.startsWith("#");
+  const optionStyle: CSSProperties = {
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 0,
+    minHeight: 90,
+    padding: "10px 4px",
+    gap: 8,
+    boxSizing: "border-box",
+  };
+  const labelStyle: CSSProperties = {
+    display: "block",
+    width: "100%",
+    fontSize: 11,
+    lineHeight: "16px",
+    textAlign: "center",
+    overflowWrap: "anywhere",
+  };
+  return (
+    <div role="group" aria-label="Button colour" className="cm-button-colours">
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="font-medium">Button colour</span>
+        <span className="text-slate" aria-live="polite">{finish.name}</span>
+      </div>
+      <div className="cm-button-options" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, marginTop: 12 }}>
+        {BUTTON_FINISHES.map((b) => (
+          <button
+            key={b.id}
+            type="button"
+            aria-label={`${b.name} buttons`}
+            aria-pressed={value === b.id}
+            onClick={() => onChange(b.id)}
+            className="cm-button-option"
+            style={optionStyle}
+          >
+            <ButtonPreview colour={b.hex} />
+            <span style={labelStyle}>{b.name}</span>
+          </button>
+        ))}
+        <label
+          className="cm-button-option cm-custom-button-option"
+          data-selected={custom}
+          style={optionStyle}
+        >
+          <ButtonPreview colour={custom ? value : null} custom={!custom} />
+          <span style={labelStyle}>Custom</span>
+          <input
+            aria-label="Custom button colour"
+            type="color"
+            value={finish.hex ?? "#ffffff"}
+            onChange={(event) => onChange(buttonFinish(event.target.value).id)}
+            className="cm-button-colour-input"
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: 0, cursor: "pointer" }}
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
+
+export function Panel(props: {
+  activeStep: 1 | 2 | 3 | 4;
+  setActiveStep: (step: 1 | 2 | 3 | 4) => void;
+  pieceFabrics: PieceFabrics;
+  currentPiece: PieceKey;
+  onTarget: (piece: PieceKey) => void;
+  onMatchFabric: () => void;
+  fabrics: Fabric[];
+  allCategories: string[];
+  currentFabric: Fabric;
+  total: number;
+  selected: string;
+  onSelect: (slug: string) => void;
+  onPickSolidColour: (hex: string) => void;
+  gender: Gender;
+  onGender: (g: Gender) => void;
+  query: string;
+  setQuery: (q: string) => void;
+  category: string | null;
+  setCategory: (c: string | null) => void;
+  pieces: Pieces;
+  onTogglePiece: (k: PieceKey) => void;
+  styles: Styles;
+  onSelectStyle: (piece: PieceKey, styleId: string) => void;
+  details: TailoringDetails;
+  onChangeDetails: (patch: Partial<TailoringDetails>) => void;
+  view: StageView;
+  onFocusPiece: (view: StageView) => void;
+  savedDesigns: GarmentTemplate[];
+  standaloneDesign: GarmentTemplate;
+  onSelectStandaloneDesign: (template: GarmentTemplate) => void;
+  onOpenCms: () => void;
+  onFinish: () => void;
+}) {
+  const {
+    activeStep, setActiveStep, pieceFabrics, currentPiece, onTarget, onMatchFabric,
+    fabrics,
+    allCategories,
+    currentFabric,
+    total,
+    selected,
+    onSelect,
+    onPickSolidColour,
+    gender,
+    onGender,
+    query,
+    setQuery,
+    category,
+    setCategory,
+    pieces,
+    onTogglePiece,
+    styles,
+    onSelectStyle,
+    details,
+    onChangeDetails,
+    view,
+    onFocusPiece,
+    savedDesigns,
+    standaloneDesign,
+    onSelectStandaloneDesign,
+    onOpenCms,
+    onFinish,
+  } = props;
+
   const scroller = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
-  const current = getFabric(selected);
-
-  // Scoped Lenis: desktop only, not for reduced motion. Same feel as the global instance in lib/lenis.tsx.
+  const [studioPieceFilter, setStudioPieceFilter] = useState<PieceKey>("jacket");
   useEffect(() => {
-    const wrapper = scroller.current, content = inner.current;
+    scroller.current?.scrollTo({ top: 0 });
+  }, [activeStep]);
+  const [finishError, setFinishError] = useState(false);
+
+  // Every Jacket, Waistcoat & Trouser studio photo + Classic patch-pocket sample + saved CMS templates
+  const studioDesigns = useMemo<GarmentTemplate[]>(() => {
+    const jackets = garmentsFor("jacket", savedDesigns);
+    const waistcoats = garmentsFor("waistcoat", savedDesigns);
+    const trousers = garmentsFor("trousers", savedDesigns);
+    const shirts = garmentsFor("shirt", savedDesigns);
+    const standaloneSaved = savedDesigns.filter((d) => d.standalone);
+    return [SUIT_STUDIO_SAMPLE, ...jackets, ...waistcoats, ...trousers, ...shirts, ...standaloneSaved];
+  }, [savedDesigns]);
+
+  const visibleStudioDesigns = useMemo(() => {
+    return studioDesigns.filter((d) => d.piece === studioPieceFilter);
+  }, [studioDesigns, studioPieceFilter]);
+
+  const activePieces = PIECE_ORDER.filter((k) => pieces[k]);
+  const inspectedTemplate = view === "design" ? standaloneDesign : getGarment(currentPiece, styles[currentPiece], savedDesigns);
+
+  const hasLapelRegion = inspectedTemplate.regions.some((r) => r.kind === "lapel");
+  const hasButtonRegion = inspectedTemplate.regions.some((r) => r.kind === "button");
+  const buttonName = buttonFinish(details.buttonFinish).name;
+
+  const finish = () => {
+    if (!Object.values(pieces).some(Boolean)) {
+      setFinishError(true);
+      return;
+    }
+    setFinishError(false);
+    onFinish();
+  };
+
+  const togglePiece = (piece: PieceKey) => {
+    onTogglePiece(piece);
+    setFinishError(false);
+  };
+
+  // Scoped Lenis on desktop
+  useEffect(() => {
+    const wrapper = scroller.current;
+    const content = inner.current;
     if (!wrapper || !content) return;
     const desk = window.matchMedia("(min-width: 768px)");
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -52,8 +285,8 @@ export function Panel(props: {
     };
     const sync = () => {
       stop();
-      // The panel only opts out of the global Lenis while it is itself the scroller (desktop).
-      if (desk.matches) wrapper.setAttribute("data-lenis-prevent", ""); else wrapper.removeAttribute("data-lenis-prevent");
+      if (desk.matches) wrapper.setAttribute("data-lenis-prevent", "");
+      else wrapper.removeAttribute("data-lenis-prevent");
       if (!desk.matches || calm.matches) return;
       const l = new Lenis({ wrapper, content, lerp: 0.07, wheelMultiplier: 0.85, smoothWheel: true });
       lenis = l;
@@ -63,100 +296,559 @@ export function Panel(props: {
     sync();
     desk.addEventListener("change", sync);
     calm.addEventListener("change", sync);
-    return () => { desk.removeEventListener("change", sync); calm.removeEventListener("change", sync); stop(); };
+    return () => {
+      desk.removeEventListener("change", sync);
+      calm.removeEventListener("change", sync);
+      stop();
+    };
   }, []);
 
-  const label = "text-[10px] font-medium uppercase tracking-[0.24em] text-slate";
-  const iconBtn = "flex h-9 w-9 items-center justify-center text-ink transition-colors duration-300 hover:bg-ink/5 aria-pressed:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
+  const label = "text-[11px] font-semibold uppercase tracking-[0.2em] text-slate";
+  const iconBtn =
+    "flex h-8 w-8 cursor-pointer items-center justify-center text-ink transition-colors duration-300 hover:bg-ink/5 aria-pressed:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
 
   return (
     <div ref={scroller} className="relative bg-white text-ink md:h-full md:overflow-y-auto md:overscroll-contain">
       <div ref={inner}>
-        <div className="px-5 pb-36 pt-9 md:px-10 md:pb-10 md:pt-14">
-          {/* Men / Women — one page, one model at a time */}
-          <div role="group" aria-label="Try on for" className="mb-9 flex items-center gap-7 md:mb-11">
-            {(["men", "women"] as Gender[]).map((g) => (
-              <button key={g} type="button" aria-pressed={gender === g} onClick={() => onGender(g)} className={`border-b pb-1 text-[12px] font-medium uppercase tracking-[0.22em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold ${gender === g ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"}`}>{genderLabel(g)}</button>
-            ))}
+        <div className="px-4 pb-32 pt-5 md:px-5 md:pb-10 md:pt-6">
+          {/* Commission block: Men / Women */}
+          <div className="mb-4 flex items-center justify-between border-b border-ink/12 pb-3">
+            <span className={label}>Commission</span>
+            <div role="group" aria-label="Commission cut" className="flex gap-4">
+              {(["men", "women"] as Gender[]).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  aria-pressed={gender === g}
+                  onClick={() => onGender(g)}
+                  className={`cursor-pointer border-b pb-0.5 text-[10px] font-medium uppercase tracking-[0.2em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold ${
+                    gender === g ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
+                  }`}
+                >
+                  {g === "men" ? "Menswear" : "Womenswear"}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* 1 — Fabric */}
-          <section aria-labelledby="cm-fabric-h">
-            <div className="flex items-end justify-between gap-4">
-              <div>
-                <h2 id="cm-fabric-h" className={label}>Fabric</h2>
-                <p className="mt-3 text-[26px] font-light leading-none tracking-[-0.02em] md:text-[32px]" aria-live="polite">{current.name}</p>
-                <p className="mt-2 text-[13px] text-slate">{current.category} · Cloth {formatNpr(current.priceNpr)}</p>
+          {/* Step-by-step progress bar */}
+          <nav aria-label="Customisation steps" className="sticky top-14 z-20 mb-5 grid grid-cols-4 border border-ink/15 bg-[#f7f7f7] p-1 shadow-[0_4px_12px_-8px_rgba(0,0,0,0.2)] md:top-0">
+            {(
+              [
+                { step: 1, num: "01", title: "Cloth" },
+                { step: 2, num: "02", title: "Pieces" },
+                { step: 3, num: "03", title: "Studio" },
+                { step: 4, num: "04", title: "Details" },
+              ] as const
+            ).map((s) => {
+              const current = activeStep === s.step;
+              return (
+                <button
+                  key={s.step}
+                  type="button"
+                  aria-current={current ? "step" : undefined}
+                  onClick={() => setActiveStep(s.step)}
+                  className={`cursor-pointer py-2 text-center transition-colors ${
+                    current ? "bg-ink text-ivory" : "text-slate hover:text-ink"
+                  }`}
+                >
+                  <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] opacity-75">
+                    {s.num}
+                  </span>
+                  <span className="block text-[12px] font-medium tracking-[0.04em]">{s.title}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {(activeStep === 1 || activeStep === 4) && (
+            <div className="mb-4 border-b border-ink/10 pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-ink">
+                  Editing {view === "design" && standaloneDesign.standalone ? standaloneDesign.name : PIECE_TITLE[currentPiece]}
+                </span>
+                {activeStep === 1 && view === "ensemble" && activePieces.some((k) => pieceFabrics[k].slug !== selected) && (
+                  <button type="button" onClick={onMatchFabric} className="cursor-pointer text-xs underline underline-offset-2">
+                    Apply cloth to all
+                  </button>
+                )}
               </div>
-              <div className="-mr-2 flex shrink-0 items-center">
-                <button type="button" aria-label="Search fabrics" aria-pressed={showSearch} onClick={() => setShowSearch((v) => !v)} className={iconBtn}><Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4-4" /></button>
-                <button type="button" aria-label="Filter fabrics by category" aria-pressed={showFilter} onClick={() => setShowFilter((v) => !v)} className={iconBtn}><Icon d="M4 7h16M7 12h10M10 17h4" /></button>
+              {view === "ensemble" && activePieces.length > 1 && (
+                <div role="group" aria-label="Choose garment to edit" className="mt-2 flex gap-1">
+                  {activePieces.map((key) => (
+                    <button key={key} type="button" aria-pressed={currentPiece === key} onClick={() => onTarget(key)}
+                      className="flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 border border-ink/15 py-1.5 text-[11px] aria-pressed:border-ink aria-pressed:bg-ink/[0.05]">
+                      <PieceGarmentIcon piece={key} size={16} />
+                      {PIECE_TITLE[key]}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 01 — Cloth / Compact Fabric Selection */}
+          {activeStep === 1 && (
+          <section aria-labelledby="cm-fabric-h" className="cm-fade">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h2 id="cm-fabric-h" className={label}>
+                  01 · Cloth ({fabrics.length})
+                </h2>
+                <p className="mt-1.5 truncate text-[20px] font-light leading-tight tracking-[-0.02em] md:text-[22px]" aria-live="polite">
+                  {currentFabric.name}
+                </p>
+                <p className="mt-1 text-[13px] text-slate">
+                  {currentFabric.kind === "upload"
+                    ? "Saved swatch · reused across designs"
+                    : currentFabric.slug !== WHITE_COTTON.slug && currentFabric.kind && currentFabric.kind !== "photo"
+                    ? "Suit Studio illustrative sample"
+                    : `${currentFabric.category} · ${formatNpr(currentFabric.priceNpr)}`}
+                </p>
+              </div>
+              <div className="-mr-1 flex shrink-0 items-center">
+                <button
+                  type="button"
+                  aria-label="Search fabrics"
+                  aria-pressed={showSearch}
+                  onClick={() => setShowSearch((v) => !v)}
+                  className={iconBtn}
+                >
+                  <Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Filter fabrics by category"
+                  aria-pressed={showFilter}
+                  onClick={() => setShowFilter((v) => !v)}
+                  className={iconBtn}
+                >
+                  <Icon d="M4 7h16M7 12h10M10 17h4" />
+                </button>
               </div>
             </div>
 
             {showSearch && (
-              <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search fabrics" aria-label="Search fabrics" className="cm-fade mt-5 h-10 w-full border-0 border-b border-ink/25 bg-transparent px-0 text-base text-ink outline-none md:text-[14px] transition-colors placeholder:text-ink/35 focus:border-ink" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search fabrics"
+                aria-label="Search fabrics"
+                className="cm-fade mt-3 h-9 w-full border-0 border-b border-ink/25 bg-transparent px-0 text-base text-ink outline-none transition-colors placeholder:text-ink/35 focus:border-ink md:text-[13px]"
+              />
             )}
             {showFilter && (
-              <div className="cm-fade mt-5 flex flex-wrap gap-x-5 gap-y-2" role="group" aria-label="Category">
-                {[null, ...categories].map((c) => (
-                  <button key={c ?? "all"} type="button" aria-pressed={category === c} onClick={() => setCategory(c)} className={`border-b pb-0.5 text-[12px] transition-colors duration-300 ${category === c ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"}`}>{c ?? "All"}</button>
+              <div className="cm-fade mt-3 flex flex-wrap gap-x-3.5 gap-y-1.5" role="group" aria-label="Category">
+                {[null, ...allCategories].map((c) => (
+                  <button
+                    key={c ?? "all"}
+                    type="button"
+                    aria-pressed={category === c}
+                    onClick={() => setCategory(c)}
+                    className={`cursor-pointer border-b pb-0.5 text-[11px] transition-colors duration-300 ${
+                      category === c ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
+                    }`}
+                  >
+                    {c ?? "All"}
+                  </button>
                 ))}
               </div>
             )}
 
-            <div key={`${category}|${query}`} className="cm-fade mt-7">
-              {fabrics.length ? <FabricGrid fabrics={fabrics} selected={selected} gender={gender} onSelect={onSelect} /> : <p className="py-14 text-center text-[13px] text-slate">No fabrics match. Try another word or category.</p>}
-              <p className="sr-only" aria-live="polite">{fabrics.length} {fabrics.length === 1 ? "fabric" : "fabrics"} shown</p>
+            <div key={`${category}|${query}`} className="cm-fade mt-4">
+              {fabrics.length ? (
+                <FabricGrid fabrics={fabrics} selected={selected} onSelect={onSelect} />
+              ) : (
+                <p className="py-10 text-center text-[12px] text-slate">No fabrics match. Try another word or category.</p>
+              )}
+            </div>
+
+            {hasButtonRegion && currentPiece !== "trousers" && (
+              <ButtonColours value={details.buttonFinish} onChange={(buttonFinish) => onChangeDetails({ buttonFinish })} />
+            )}
+
+            {/* Pattern size & angle */}
+            <div className="mt-5 space-y-2.5 border border-ink/12 bg-ink/[0.015] p-3">
+              <label className="block text-[11px] text-slate">
+                <span className="flex items-center justify-between">
+                  <span>Pattern size</span>
+                  <strong className="font-medium text-ink">{details.repeatValue}</strong>
+                </span>
+                <input
+                  type="range"
+                  min={8}
+                  max={100}
+                  value={details.repeatValue}
+                  onChange={(e) => onChangeDetails({ repeatValue: Number(e.target.value) })}
+                  className="mt-1 block w-full accent-[#1B1B1D]"
+                />
+              </label>
+
+              <label className="block text-[11px] text-slate">
+                <span className="flex items-center justify-between">
+                  <span>Pattern angle</span>
+                  <strong className="font-medium text-ink">{details.patternAngle}°</strong>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={180}
+                  step={5}
+                  value={Math.max(0, details.patternAngle)}
+                  onChange={(e) => onChangeDetails({ patternAngle: Number(e.target.value) })}
+                  className="mt-1 block w-full accent-[#1B1B1D]"
+                />
+              </label>
+
+              {(details.repeatValue !== DEFAULT_DETAILS.repeatValue ||
+                details.patternAngle !== DEFAULT_DETAILS.patternAngle) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onChangeDetails({
+                      repeatValue: DEFAULT_DETAILS.repeatValue,
+                      patternAngle: DEFAULT_DETAILS.patternAngle,
+                    })
+                  }
+                  className="cursor-pointer text-[10px] uppercase tracking-[0.15em] text-ink underline"
+                >
+                  Reset pattern
+                </button>
+              )}
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveStep(2)}
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+              >
+                Next: Pieces →
+              </button>
             </div>
           </section>
+          )}
 
-          {/* 2 — Pieces */}
-          <section aria-labelledby="cm-pieces-h" className="mt-14 md:mt-16">
-            <h2 id="cm-pieces-h" className={label}>Pieces</h2>
-            <ul className="mt-4 border-t border-ink/12">
-              {PIECES.map((p) => {
-                const required = p.key === "jacket";
-                const on = required ? true : pieces[p.key as "trousers" | "waistcoat"];
+          {/* 02 — Silhouettes & Pieces (with garment icons & real studio photos) */}
+          {activeStep === 2 && (
+          <section aria-labelledby="cm-pieces-h" className="cm-fade">
+            <div className="flex items-center justify-between">
+              <h2 id="cm-pieces-h" className={label}>
+                02 · Silhouettes &amp; Pieces
+              </h2>
+              <button
+                type="button"
+                onClick={() => onFocusPiece("ensemble")}
+                className="inline-flex cursor-pointer items-center gap-1 text-[10px] uppercase tracking-[0.15em] text-slate underline-offset-4 hover:text-ink hover:underline"
+              >
+                <EnsembleIcon size={13} />
+                <span>All</span>
+              </button>
+            </div>
+
+            <div className="mt-3 divide-y divide-ink/12 border-y border-ink/12">
+              {PANEL_PIECE_ORDER.map((pieceKey) => {
+                const enabled = pieces[pieceKey];
+                const options = garmentsFor(pieceKey, savedDesigns);
+                const activeGarment = getGarment(pieceKey, styles[pieceKey], savedDesigns);
+
                 return (
-                  <li key={p.key} className="flex items-start gap-4 border-b border-ink/12 py-5">
-                    <span aria-hidden className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center border transition-colors duration-300 ${on ? "border-ink bg-ink text-ivory" : "border-ink/35"}`}>
-                      {on && <svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square"><path d="M2.5 6.3 5 8.8l4.5-5.2" /></svg>}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-medium">{p.title}</p>
-                      <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-slate">{p.text}</p>
-                      <p className="mt-2 text-[12px] text-ink/70">{required ? "Included" : `+ ${formatNpr(PIECE_PRICE[p.key])}`}</p>
-                    </div>
-                    {required ? (
-                      <span className="mt-0.5 shrink-0 text-[11px] uppercase tracking-[0.18em] text-slate">Included</span>
-                    ) : (
+                  <div key={pieceKey} className="py-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onFocusPiece(pieceKey)}
+                            className="inline-flex cursor-pointer items-center gap-1.5 text-left text-[14px] font-medium text-ink hover:text-gold"
+                          >
+                            <PieceGarmentIcon piece={pieceKey} size={16} />
+                            <span>{PIECE_TITLE[pieceKey]}</span>
+                          </button>
+                          <span className="truncate text-[11px] text-slate">· {activeGarment.name}</span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-slate">{enabled ? pieceFabrics[pieceKey].name : PIECE_COPY[pieceKey]}</p>
+                        <p className="mt-1 text-[11px] font-medium text-ink/80">Making {formatNpr(PIECE_PRICE[pieceKey])}</p>
+                      </div>
+
                       <button
                         type="button"
-                        aria-pressed={on}
-                        aria-label={`${on ? "Remove" : "Add"} ${p.title.toLowerCase()}`}
-                        onClick={() => onTogglePiece(p.key as "trousers" | "waistcoat")}
-                        className={`mt-0.5 h-9 shrink-0 border px-5 text-[11px] font-medium uppercase tracking-[0.18em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${on ? "border-ink bg-ink text-ivory hover:bg-transparent hover:text-ink" : "border-ink/40 text-ink hover:border-ink hover:bg-ink hover:text-ivory"}`}
+                        aria-pressed={enabled}
+                        aria-label={`${enabled ? "Remove" : "Add"} ${PIECE_TITLE[pieceKey].toLowerCase()}`}
+                        onClick={() => togglePiece(pieceKey)}
+                        className={`h-8 shrink-0 cursor-pointer border px-2.5 text-[10px] font-medium uppercase tracking-[0.16em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
+                          enabled
+                            ? "border-ink bg-ink text-ivory hover:bg-transparent hover:text-ink"
+                            : "border-ink/35 text-ink hover:border-ink hover:bg-ink hover:text-ivory"
+                        }`}
                       >
-                        {on ? "Remove" : "Add"}
+                        {enabled ? "✓ In suit" : "+ Add"}
                       </button>
-                    )}
-                  </li>
+                    </div>
+
+                    {/* Studio photograph cards for every Jacket, Waistcoat & Trouser style */}
+                    <div
+                      role="radiogroup"
+                      aria-label={`${PIECE_TITLE[pieceKey]} silhouette`}
+                      className={`mt-3 grid grid-cols-3 gap-2 transition-opacity duration-300 ${
+                        enabled ? "opacity-100" : "opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      {options.map((opt) => {
+                        const isSelected = styles[pieceKey] === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            onClick={() => {
+                              onSelectStyle(pieceKey, opt.id);
+                              setFinishError(false);
+                            }}
+                            className={`group flex cursor-pointer flex-col items-start border p-2 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
+                              isSelected && enabled
+                                ? "border-ink bg-ink/[0.04]"
+                                : isSelected
+                                ? "border-ink/50 bg-ink/[0.02]"
+                                : "border-ink/15 bg-white hover:border-ink/45"
+                            }`}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={opt.image}
+                              alt={`${opt.name} ${PIECE_TITLE[pieceKey].toLowerCase()}`}
+                              loading="lazy"
+                              className="mb-2 h-16 w-full bg-[#f7f7f7] object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                            />
+                            <span className="w-full truncate text-[11px] font-medium text-ink">{opt.name}</span>
+                            <span className="mt-0.5 line-clamp-2 text-[9.5px] leading-tight text-slate">{opt.detail}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 );
               })}
-            </ul>
+            </div>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveStep(1)}
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveStep(3)}
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+              >
+                Next: Studio →
+              </button>
+            </div>
           </section>
+          )}
+
+          {/* 03 — Studio Photo Gallery (every Jacket, Waistcoat & Trouser photograph) */}
+          {activeStep === 3 && (
+          <section aria-labelledby="cm-studio-designs-h" className="cm-fade">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <StudioPhotoIcon size={14} className="text-slate" />
+                <h2 id="cm-studio-designs-h" className={label}>
+                  03 · Studio Photos ({studioDesigns.length})
+                </h2>
+              </div>
+            </div>
+
+            {/* Filter by Jacket / Waistcoat / Trousers icons */}
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+              {PANEL_PIECE_ORDER.map((pk) => (
+                <button
+                  key={pk}
+                  type="button"
+                  aria-pressed={studioPieceFilter === pk}
+                  title={`Show ${PIECE_TITLE[pk]} studio photos`}
+                  onClick={() => setStudioPieceFilter(pk)}
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1.5 border px-2 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${
+                    studioPieceFilter === pk
+                      ? "border-ink bg-ink text-ivory"
+                      : "border-ink/15 text-slate hover:text-ink"
+                  }`}
+                >
+                  <PieceGarmentIcon piece={pk} size={12} />
+                  <span>{PIECE_TITLE[pk]}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {visibleStudioDesigns.map((d) => {
+                const isSelected = view === "design" && standaloneDesign.id === d.id;
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => onSelectStandaloneDesign(d)}
+                    className={`group flex cursor-pointer flex-col border p-2 text-left transition-colors ${
+                      isSelected
+                        ? "border-ink bg-ink/[0.04]"
+                        : "border-ink/15 bg-white hover:border-ink/45"
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={d.image}
+                      alt={d.name}
+                      loading="lazy"
+                      className="h-16 w-full bg-[#f7f7f7] object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                  <span className="mt-1.5 flex items-center gap-1 text-[9px] uppercase tracking-[0.12em] text-slate">
+                      <PieceGarmentIcon piece={d.piece} size={10} />
+                      <span>{PIECE_TITLE[d.piece]}</span>
+                    </span>
+                    <span className="mt-0.5 line-clamp-1 text-[10.5px] font-medium text-ink">
+                      {d.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveStep(2)}
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+              >
+                ← Back
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveStep(4)}
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+              >
+                Next: Details →
+              </button>
+            </div>
+          </section>
+          )}
+
+          {/* 04 — Tailoring Details */}
+          {activeStep === 4 && (
+          <section aria-labelledby="cm-details-h" className="cm-fade">
+            <h2 id="cm-details-h" className={label}>
+              04 · Tailoring Details
+            </h2>
+
+            {/* Lapel finish */}
+            {hasLapelRegion && <div className="mt-3.5">
+              <p className="text-[12px] font-medium text-ink">Lapel finish</p>
+              <p className="mt-0.5 text-[11px] text-slate">
+                Applies to marked lapel regions.
+              </p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                {[
+                  { id: false, title: "Matching cloth", sub: "Selected fabric" },
+                  { id: true, title: "Black satin", sub: "Contrast facing" },
+                ].map((opt) => {
+                  const on = details.contrastLapel === opt.id;
+                  const disabled = opt.id === true && !hasLapelRegion;
+                  return (
+                    <button
+                      key={String(opt.id)}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={on}
+                      onClick={() => onChangeDetails({ contrastLapel: opt.id })}
+                      className={`cursor-pointer border px-2.5 py-2 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-45 ${
+                        on ? "border-ink bg-ink/[0.03]" : "border-ink/18 bg-white hover:border-ink/45"
+                      }`}
+                    >
+                      <span className="block text-[11px] font-medium text-ink">{opt.title}</span>
+                      <span className="mt-0.5 block text-[10px] text-slate">{opt.sub}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>}
+
+            {/* Summary & About the preview */}
+            <div className="mt-6 border border-ink/15 bg-ink/[0.02] p-3">
+              <strong className="block truncate text-[12px] font-medium text-ink">
+                {inspectedTemplate.name} · {currentFabric.name}
+              </strong>
+              <span className="mt-0.5 block text-[11px] text-slate">
+                {details.contrastLapel && hasLapelRegion ? "Black satin lapel" : "Matching fabric"}{hasButtonRegion && ` · ${buttonName} buttons`}
+              </span>
+            </div>
+
+            <details className="mt-4 border-t border-ink/12 pt-3 text-[11px] text-slate">
+              <summary className="cursor-pointer font-medium text-ink">About the preview</summary>
+              <p className="mt-1.5 leading-relaxed">
+                Fabric and colour are shown on a studio image of your chosen style.
+              </p>
+              <p className="mt-1.5 text-[10px]">
+                Included sample:{" "}
+                <a
+                  href="https://commons.wikimedia.org/wiki/File:Man%27s_suit_jacket.jpg"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-ink"
+                >
+                  Robert Sheie / Menswear Market
+                </a>{" "}
+                (
+                <a
+                  href="https://creativecommons.org/licenses/by/2.0/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline hover:text-ink"
+                >
+                  CC BY 2.0
+                </a>
+                ).
+              </p>
+            </details>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveStep(3)}
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+              >
+                ← Back
+              </button>
+            </div>
+          </section>
+          )}
         </div>
 
-        {/* 3 — total + Finish: pinned to the bottom of this column on desktop, fixed to the screen on mobile */}
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink/12 bg-white px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 md:sticky md:inset-x-auto md:px-10 md:pb-5 md:pt-4">
-          <div className="flex items-center justify-between gap-4">
+        {/* Compact Sticky Total + Finish bar */}
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink/12 bg-white px-4 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2.5 md:sticky md:inset-x-auto md:px-5 md:pb-4 md:pt-3">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-[10px] font-medium uppercase tracking-[0.24em] text-slate">Total</p>
-              <p className="mt-1 flex items-center gap-[0.3em] text-[17px] font-medium tracking-[-0.01em]"><span className="text-slate">Rs.</span><KineticNumber value={total} group play duration={0.8} stagger={0.04} /></p>
-              <p className="mt-0.5 hidden text-[11px] text-slate md:block">{DELIVERY_TEXT}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate">Total making</p>
+              <p className="mt-0.5 flex items-center gap-[0.25em] text-[16px] font-medium tracking-[-0.01em]">
+                <span className="text-slate">Rs.</span>
+                <KineticNumber value={total} group play duration={0.8} stagger={0.04} />
+              </p>
+              <p className="hidden text-[11.5px] text-slate md:block">{DELIVERY_TEXT}</p>
             </div>
-            <button type="button" onClick={onFinish} className="h-11 bg-ink px-8 text-[11px] font-medium uppercase tracking-[0.22em] text-ivory transition-colors duration-300 hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">Finish</button>
+            <div className="text-right">
+              {finishError && (
+                <p role="alert" className="mb-1 text-[11.5px] text-slate">
+                  Select at least one piece.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={finish}
+                className="h-10 cursor-pointer bg-ink px-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors duration-300 hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+              >
+                Review &amp; Finish
+              </button>
+            </div>
           </div>
         </div>
       </div>

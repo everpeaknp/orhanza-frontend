@@ -77,8 +77,7 @@ function Card({ product, open, onToggle, onClose, priority }: { product: ShopPro
   return (
     <article className="shrink-0 snap-start text-[#1A1A1A]" style={{ width: CARD_W }}>
       <div className="group relative aspect-[3/4] overflow-hidden bg-[#F4F4F4]">
-        <Image src={product.image} alt={`${product.name} — made to measure by Orhanza`} fill priority={priority} sizes="(min-width:1024px) 25vw, (min-width:640px) 50vw, 85vw" className="object-contain p-[7%] transition-opacity duration-700 ease-out group-hover:opacity-0" />
-        <Image src={product.flat} alt="" fill sizes="(min-width:1024px) 25vw, (min-width:640px) 50vw, 85vw" className="object-contain p-[12%] opacity-0 transition-opacity duration-700 ease-out group-hover:opacity-100" />
+        <Image src={product.image} alt={`${product.name} — made to measure by Orhanza`} fill priority={priority} sizes="(min-width:1024px) 25vw, (min-width:640px) 50vw, 85vw" className="object-contain p-[7%] transition-transform duration-700 ease-out group-hover:scale-[1.06] group-focus-within:scale-[1.06] motion-reduce:transform-none" />
         <Link href={href} aria-label={product.name} className="absolute inset-0 z-10" />
 
         {/* quick-add drawer */}

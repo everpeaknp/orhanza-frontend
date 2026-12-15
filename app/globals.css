@@ -115,6 +115,14 @@ html.has-cursor input, html.has-cursor textarea { cursor: text !important; }
 
 /* ── Custom Made configurator ── */
 body:has([data-custom-made]) footer { display: none; } /* the page is an app-like split view; the sticky footer reveal has no room here */
+.cm-button-colours { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid rgb(27 27 29 / .12); }
+.cm-button-option { border: 1px solid rgb(27 27 29 / .15); background: #fff; cursor: pointer; }
+.cm-button-option > span { display: block; font-size: 11px; line-height: 1.2; color: var(--color-ink); text-align: center; }
+.cm-button-option:hover { background: #f7f7f7; border-color: rgb(27 27 29 / .5); }
+.cm-button-option[aria-pressed="true"], .cm-button-option[data-selected="true"] { border-color: var(--color-ink); background: #f3f3f3; box-shadow: inset 0 0 0 1px var(--color-ink); }
+.cm-button-option:focus-visible, .cm-button-option:focus-within { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+.cm-button-preview { display: block; flex-shrink: 0; width: 40px; height: 40px; }
+.cm-button-colour-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .cm-tile, .cm-tile .cm-name { transition: opacity .3s cubic-bezier(.22,1,.36,1), color .3s cubic-bezier(.22,1,.36,1); }
 @media (hover: hover) {
   .cm-grid:hover .cm-tile:not(:hover) { opacity: .55; }

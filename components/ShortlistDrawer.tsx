@@ -10,7 +10,7 @@ import { useShortlist } from "./ShortlistProvider";
 
 /** One saved list — pieces to talk through at your consultation. */
 export function ShortlistDrawer() {
-  const { items, fitProfiles, open, setOpen, remove, clear } = useShortlist();
+  const { items, fitProfiles, open, setOpen, remove, clear, productPreferences } = useShortlist();
   const lenis = useLenis();
 
   useEffect(() => {
@@ -56,12 +56,21 @@ export function ShortlistDrawer() {
                   {products.map((p) => (
                     <li key={p.key} className="flex gap-4 py-4">
                       <div className="relative h-28 w-20 shrink-0 overflow-hidden rounded-xl bg-field">
-                        <Image src={p.image} alt={p.name} fill sizes="80px" className="object-cover" style={{ objectPosition: p.position }} />
+                        <Image
+                          src={p.image}
+                          alt={p.name}
+                          fill
+                          sizes="80px"
+                          unoptimized={p.image.startsWith("data:") || p.image.startsWith("/api/")}
+                          className="object-cover"
+                          style={{ objectPosition: p.position }}
+                        />
                       </div>
                       <div className="flex flex-1 flex-col justify-between">
                         <div>
                           <Link href={p.href} onClick={() => setOpen(false)} className="font-medium hover:underline">{p.name}</Link>
                           <p className="mt-1 text-sm text-slate">Made to measure</p>
+                          {productPreferences[p.key] && <p className="mt-1 text-sm text-slate">{productPreferences[p.key]}</p>}
                           {fitProfiles[p.key] && (
                             <p className="mt-2 text-xs leading-relaxed text-slate">
                               Fit suggestion: <span className="font-medium text-charcoal">{fitProfiles[p.key].baseSize}</span>
