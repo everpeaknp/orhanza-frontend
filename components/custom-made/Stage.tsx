@@ -504,7 +504,7 @@ export function Stage({
       {/* Center Canvas Stage */}
       <div
         className={`flex min-h-0 flex-1 items-center justify-center px-3 pt-2 md:px-6 md:pt-4 ${
-          effectiveView === "ensemble" ? "pb-3 md:pb-20" : "pb-28 md:pb-36"
+          effectiveView === "ensemble" ? "pb-3 md:pb-20" : effectiveView === "design" ? "pb-28 md:pb-36" : "pb-28 md:pb-44"
         }`}
       >
         {effectiveView === "ensemble" ? (
@@ -662,8 +662,8 @@ export function Stage({
       )}
 
       {effectiveView !== "ensemble" && effectiveView !== "design" && (
-        <div className="absolute bottom-2.5 left-1/2 z-20 flex w-[95%] max-w-[95%] -translate-x-1/2 items-center justify-center gap-2 border border-ink/15 bg-white/95 p-2 shadow-sm backdrop-blur-sm md:bottom-6 md:w-auto">
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+        <div data-style-selector className="absolute bottom-2.5 left-1/2 z-20 flex w-max max-w-[95%] -translate-x-1/2 items-center justify-center gap-2 border border-ink/15 bg-white/95 p-2 shadow-sm backdrop-blur-sm md:bottom-16">
+          <div role="group" aria-label={`${PIECE_TITLE[effectiveView]} styles`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto">
             {activePieceOptions.map((opt) => {
               const isSel = styles[effectiveView] === opt.id;
               return (
@@ -673,9 +673,7 @@ export function Stage({
                   aria-pressed={isSel}
                   title={`${opt.name} — ${opt.detail}`}
                   onClick={() => onSelectStyle?.(effectiveView, opt.id)}
-                  className={`flex w-[70px] shrink-0 cursor-pointer flex-col items-center border py-1 transition-colors md:w-auto md:flex-row md:py-1.5 ${
-                    effectiveView === "shirt" ? "md:gap-1.5 md:px-1.5" : "md:gap-2.5 md:px-3"
-                  } ${
+                  className={`flex h-[78px] w-[70px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 border px-1 py-1 text-center transition-colors lg:w-[144px] lg:flex-row lg:gap-2 lg:px-2 lg:py-2 ${
                     isSel ? "border-ink bg-ink/[0.05]" : "border-ink/12 bg-white hover:border-ink/45"
                   }`}
                 >
@@ -684,9 +682,9 @@ export function Stage({
                     src={opt.image}
                     alt=""
                     loading="lazy"
-                    className="h-9 w-10 shrink-0 bg-[#f7f7f7] object-contain md:h-14 md:w-11"
+                    className="h-10 w-8 shrink-0 bg-[#f7f7f7] object-contain lg:h-[60px] lg:w-12"
                   />
-                  <span className={`mt-1 flex h-6 items-center text-[10px] font-medium leading-3 text-ink md:mt-0 md:h-auto md:justify-center md:text-[12px] md:leading-normal ${effectiveView === "shirt" ? "md:w-16" : ""}`}>{opt.name}</span>
+                  <span className="flex h-6 min-w-0 w-full items-center justify-center break-words text-[10px] font-medium leading-3 text-ink lg:h-auto lg:w-[70px] lg:text-xs lg:leading-4">{opt.name}</span>
                 </button>
               );
             })}
@@ -698,7 +696,7 @@ export function Stage({
               aria-pressed={pieces[effectiveView]}
               onClick={() => onTogglePiece(effectiveView)}
               title={`${pieces[effectiveView] ? "Remove" : "Include"} ${PIECE_TITLE[effectiveView].toLowerCase()} in suit`}
-              className={`ml-1 shrink-0 cursor-pointer border px-3.5 py-2.5 text-xs font-semibold uppercase tracking-[0.16em] transition-colors ${
+              className={`flex h-11 w-24 shrink-0 cursor-pointer items-center justify-center border px-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors lg:w-[116px] lg:text-xs ${
                 pieces[effectiveView]
                   ? "border-ink bg-ink text-ivory hover:bg-transparent hover:text-ink"
                   : "border-ink/35 bg-white text-ink hover:border-ink hover:bg-ink hover:text-ivory"
