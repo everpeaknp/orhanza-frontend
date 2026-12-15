@@ -1,13 +1,7 @@
 "use client";
 
-/**
- * Custom Made & Suit Studio Stage:
- *  - Top-left icon selector bar: tailored SVG icons for All (Ensemble), Jacket, Waistcoat, Trousers, and Studio Photo.
- *  - Focused piece & Studio Photo views display real studio photograph thumbnails for every Jacket, Waistcoat, and Trouser.
- *  - Store Owner CMS Editor mode: hosts `StudioEditorCanvas` + `Paint` / `Erase` / `Outline` toolbars.
- */
 import { motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Fabric, PieceKey, Pieces, PieceChoices, PieceFabrics } from "@/lib/custom-made";
 import {
   GARMENTS,
@@ -23,10 +17,10 @@ import {
   type TailoringDetails,
 } from "@/lib/garments";
 import { GarmentCanvas, warmGarmentAndFabric, type GarmentCanvasHandle } from "./GarmentCanvas";
-import { PieceGarmentIcon } from "./GarmentIcons";
+import { GhostModel } from "./GhostModel";
 import { StudioEditorCanvas, type DraftDesign, type EditorTool, type SilhouetteInfo } from "./StudioEditorCanvas";
 
-export type StageView = "ensemble" | PieceKey | "design";
+export type StageView = "ensemble" | "ghost" | PieceKey | "design";
 
 /** Display order matching user request: Jacket -> Waistcoat -> Trousers */
 const ICON_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers", "shirt"];
@@ -46,7 +40,6 @@ export function Stage({
   onView,
   onTogglePiece,
   onSelectStyle,
-  onSelectStandaloneDesign,
   reduce,
   savedDesigns,
   standaloneDesign,
@@ -93,7 +86,6 @@ export function Stage({
   onView: (v: StageView) => void;
   onTogglePiece?: (k: PieceKey) => void;
   onSelectStyle?: (piece: PieceKey, styleId: string, keepAll?: boolean) => void;
-  onSelectStandaloneDesign?: (template: GarmentTemplate) => void;
   reduce: boolean;
   savedDesigns: GarmentTemplate[];
   standaloneDesign: GarmentTemplate;
@@ -134,7 +126,6 @@ export function Stage({
 }) {
   const [zoom, setZoom] = useState(false);
   const [original, setOriginal] = useState(false);
-  const [studioFilter, setStudioFilter] = useState<"all" | PieceKey>("all");
   const [autoFitSilhouette, setAutoFitSilhouette] = useState(true);
   const [autoSelectTrigger, setAutoSelectTrigger] = useState(0);
   const [detectedSilhouette, setDetectedSilhouette] = useState<SilhouetteInfo | null>(null);
@@ -143,21 +134,6 @@ export function Stage({
 
   const activePieces = PIECE_ORDER.filter((k) => pieces[k]);
   const effectiveView: StageView = view;
-
-  // Complete Studio Photo catalogue: every Jacket, Waistcoat, Trouser + Classic patch-pocket sample + saved CMS templates
-  const allStudioTemplates = useMemo<GarmentTemplate[]>(() => {
-    const jackets = garmentsFor("jacket", savedDesigns);
-    const waistcoats = garmentsFor("waistcoat", savedDesigns);
-    const trousers = garmentsFor("trousers", savedDesigns);
-    const shirts = garmentsFor("shirt", savedDesigns);
-    const standaloneSaved = savedDesigns.filter((d) => d.standalone);
-    return [SUIT_STUDIO_SAMPLE, ...jackets, ...waistcoats, ...trousers, ...shirts, ...standaloneSaved];
-  }, [savedDesigns]);
-
-  const filteredStudioTemplates = useMemo(() => {
-    if (studioFilter === "all") return allStudioTemplates;
-    return allStudioTemplates.filter((t) => t.piece === studioFilter);
-  }, [allStudioTemplates, studioFilter]);
 
   // Warm built-in silhouettes & sample template on idle
   useEffect(() => {
@@ -409,9 +385,8 @@ export function Stage({
     );
   }
 
-  // Piece options when inspecting a specific garment (`jacket` | `waistcoat` | `trousers`)
   const activePieceOptions =
-    effectiveView !== "ensemble" && effectiveView !== "design"
+    effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "design"
       ? garmentsFor(effectiveView, savedDesigns)
       : [];
 
@@ -420,11 +395,10 @@ export function Stage({
     <div className="relative flex h-full w-full flex-col overflow-hidden border-b border-ink/10 bg-[#F4F4F4] select-none md:border-b-0 md:border-r">
       {/* Top bar: responsive flex container prevents tablist & tools from overlapping on mobile */}
       <div className="pointer-events-none relative z-20 mx-3 mt-2.5 flex flex-wrap items-start justify-between gap-1.5 md:mx-6 md:mt-5 md:gap-3">
-        {/* Top-left: Text tab bar — always includes ALL + Jacket, Waistcoat, Trousers, Studio Photo */}
         <div
           role="tablist"
           aria-label="Select garment view"
-          className="pointer-events-auto flex max-w-full flex-wrap items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm"
+          className="pointer-events-auto flex max-w-full flex-wrap items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm max-sm:[&>button]:px-1 max-sm:[&>button]:tracking-normal"
         >
           <button
             type="button"
@@ -448,7 +422,7 @@ export function Stage({
                 className={pillClass(on)}
               >
                 {PIECE_TITLE[k]}
-                {!pieces[k] && <span className="ml-1 opacity-45">·</span>}
+                {!pieces[k] && <span className="ml-1 hidden opacity-45 sm:inline">·</span>}
               </button>
             );
           })}
@@ -456,11 +430,11 @@ export function Stage({
           <button
             type="button"
             role="tab"
-            aria-selected={effectiveView === "design"}
-            onClick={() => onView("design")}
-            className={pillClass(effectiveView === "design")}
+            aria-selected={effectiveView === "ghost"}
+            onClick={() => onView("ghost")}
+            className={pillClass(effectiveView === "ghost")}
           >
-            Studio<span className="hidden sm:inline"> Photo</span>
+            Ghost model
           </button>
         </div>
 
@@ -489,12 +463,12 @@ export function Stage({
           type="button"
           onClick={() =>
             primaryRef.current?.downloadPng(
-              `orhanza-${focusedTemplate.id}-${fabric.slug}.png`
+              effectiveView === "ghost" ? "orhanza-outfit.png" : `orhanza-${focusedTemplate.id}-${fabric.slug}.png`
             )
           }
           className={pillClass(false)}
-          title={`Download ${focusedTemplate.name} as PNG`}
-          disabled={effectiveView === "ensemble" && !activePieces.length}
+          title={effectiveView === "ghost" ? "Download outfit as PNG" : `Download ${focusedTemplate.name} as PNG`}
+          disabled={(effectiveView === "ensemble" || effectiveView === "ghost") && !activePieces.length}
         >
           PNG ↓
         </button>
@@ -504,10 +478,23 @@ export function Stage({
       {/* Center Canvas Stage */}
       <div
         className={`flex min-h-0 flex-1 items-center justify-center px-3 pt-2 md:px-6 md:pt-4 ${
-          effectiveView === "ensemble" ? "pb-3 md:pb-20" : effectiveView === "design" ? "pb-28 md:pb-36" : "pb-28 md:pb-44"
+          effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "design" ? "pb-3 md:pb-20" : "pb-28 md:pb-44"
         }`}
       >
-        {effectiveView === "ensemble" ? (
+        {effectiveView === "ghost" ? (
+          <GhostModel
+            ref={primaryRef}
+            pieces={pieces}
+            styles={styles}
+            savedDesigns={savedDesigns}
+            choices={choices}
+            fabrics={pieceFabrics}
+            currentPiece={currentPiece}
+            onTarget={onTarget}
+            zoom={zoom}
+            original={original}
+          />
+        ) : effectiveView === "ensemble" ? (
           <motion.div
             key="ensemble"
             initial={reduce ? false : { opacity: 0 }}
@@ -592,76 +579,7 @@ export function Stage({
         )}
       </div>
 
-      {/* Bottom-center floating Studio Photo strip:
-          - In `design` (Studio Photo) mode: shows studio photos for EVERY Jacket, Waistcoat, and Trouser (with icon filter).
-          - In `jacket` | `waistcoat` | `trousers` mode: shows studio photo thumbnails for that piece + Include toggle. */}
-      {effectiveView === "design" && (
-        <div className="absolute bottom-2.5 left-1/2 z-20 flex max-w-[95%] -translate-x-1/2 items-center gap-2.5 border border-ink/15 bg-white/95 p-2.5 shadow-sm backdrop-blur-sm md:bottom-6 md:max-w-[680px] xl:max-w-[760px]">
-          {/* Garment icon filter inside Studio Photo strip */}
-          <div className="flex shrink-0 flex-col gap-1 border-r border-ink/12 pr-2.5 sm:flex-row">
-            <button
-              type="button"
-              aria-pressed={studioFilter === "all"}
-              title="All studio photos"
-              onClick={() => setStudioFilter("all")}
-              className={`flex h-9 w-9 cursor-pointer items-center justify-center text-[10.5px] font-semibold uppercase tracking-[0.08em] transition-colors md:h-10 md:w-10 ${
-                studioFilter === "all" ? "bg-ink text-ivory" : "text-ink/70 hover:bg-ink/5"
-              }`}
-            >
-              All
-            </button>
-            {ICON_PIECE_ORDER.map((pk) => (
-              <button
-                key={pk}
-                type="button"
-                aria-pressed={studioFilter === pk}
-                aria-label={`Filter ${PIECE_TITLE[pk]} studio photos`}
-                title={`${PIECE_TITLE[pk]} studio photos`}
-                onClick={() => setStudioFilter(pk)}
-                className={`flex h-9 w-9 cursor-pointer items-center justify-center transition-colors md:h-10 md:w-10 ${
-                  studioFilter === pk ? "bg-ink text-ivory" : "text-ink/70 hover:bg-ink/5"
-                }`}
-              >
-                <PieceGarmentIcon piece={pk} size={19} />
-              </button>
-            ))}
-          </div>
-
-          {/* Scrollable studio photograph thumbnails for every Jacket, Waistcoat & Trouser */}
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
-            {filteredStudioTemplates.map((tmpl) => {
-              const isSel = standaloneDesign.id === tmpl.id;
-              return (
-                <button
-                  key={tmpl.id}
-                  type="button"
-                  aria-pressed={isSel}
-                  title={`${PIECE_TITLE[tmpl.piece]} — ${tmpl.name}`}
-                  onClick={() => onSelectStandaloneDesign?.(tmpl)}
-                  className={`group flex shrink-0 cursor-pointer items-center gap-2.5 border px-2.5 py-1.5 text-left transition-colors ${
-                    isSel
-                      ? "border-ink bg-ink/[0.04]"
-                      : "border-ink/12 bg-white hover:border-ink/45"
-                  }`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={tmpl.image}
-                    alt={tmpl.name}
-                    loading="lazy"
-                    className="h-12 w-10 shrink-0 bg-[#f7f7f7] object-contain md:h-14 md:w-11"
-                  />
-                  <span className="hidden max-w-[105px] truncate text-[11.5px] font-medium text-ink sm:inline md:text-[12px]">
-                    {tmpl.name}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {effectiveView !== "ensemble" && effectiveView !== "design" && (
+      {effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "design" && (
         <div data-style-selector className="absolute bottom-2.5 left-1/2 z-20 flex w-max max-w-[95%] -translate-x-1/2 items-center justify-center gap-2 border border-ink/15 bg-white/95 p-2 shadow-sm backdrop-blur-sm md:bottom-16">
           <div role="group" aria-label={`${PIECE_TITLE[effectiveView]} styles`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto">
             {activePieceOptions.map((opt) => {
@@ -711,7 +629,7 @@ export function Stage({
       {/* Bottom-left editorial caption & CC BY 2.0 sample photo attribution */}
       <div
         className={`absolute bottom-2.5 left-3 z-10 md:bottom-6 md:left-6 ${
-          effectiveView === "ensemble" ? "hidden" : "hidden lg:block lg:max-w-[26%]"
+          effectiveView === "ensemble" || effectiveView === "ghost" ? "hidden" : "hidden lg:block lg:max-w-[26%]"
         }`}
         aria-live="polite"
       >

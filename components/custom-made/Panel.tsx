@@ -1,17 +1,8 @@
 "use client";
 
-/**
- * Compact Customer Preview configuration column (330–375px width):
- *  - Commission (Menswear / Womenswear)
- *  - Studio Photo Templates Strip (every Jacket, Waistcoat & Trouser studio photo + CMS templates, filterable by garment icon)
- *  - 01 · Cloth (compact 4-column fabric swatches + Solid colour picker + Pattern size & angle)
- *  - 02 · Silhouettes & Pieces (Jacket, Waistcoat, Trousers with garment icons & real studio photographs)
- *  - 03 · Tailoring Details (Lapel finish, Button colour, Summary card & About the preview)
- *  - Compact sticky Total + Review & Finish bar.
- */
 import Lenis from "lenis";
 import { cancelFrame, frame } from "motion";
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { KineticNumber } from "@/components/motion";
 import {
   BUTTON_FINISHES,
@@ -39,7 +30,7 @@ import {
   type Pieces,
 } from "@/lib/custom-made";
 import { FabricGrid } from "./FabricGrid";
-import { EnsembleIcon, PieceGarmentIcon, StudioPhotoIcon } from "./GarmentIcons";
+import { EnsembleIcon, PieceGarmentIcon } from "./GarmentIcons";
 import type { StageView } from "./Stage";
 
 /** Piece order matching Stage icon selector: Jacket -> Waistcoat -> Trousers */
@@ -227,26 +218,13 @@ export function Panel(props: {
   const inner = useRef<HTMLDivElement>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
-  const [studioPieceFilter, setStudioPieceFilter] = useState<PieceKey>("jacket");
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
   }, [activeStep]);
   const [finishError, setFinishError] = useState(false);
 
-  // Every Jacket, Waistcoat & Trouser studio photo + Classic patch-pocket sample + saved CMS templates
-  const studioDesigns = useMemo<GarmentTemplate[]>(() => {
-    const jackets = garmentsFor("jacket", savedDesigns);
-    const waistcoats = garmentsFor("waistcoat", savedDesigns);
-    const trousers = garmentsFor("trousers", savedDesigns);
-    const shirts = garmentsFor("shirt", savedDesigns);
-    const standaloneSaved = savedDesigns.filter((d) => d.standalone);
-    return [SUIT_STUDIO_SAMPLE, ...jackets, ...waistcoats, ...trousers, ...shirts, ...standaloneSaved];
-  }, [savedDesigns]);
-
-  const visibleStudioDesigns = useMemo(() => {
-    return studioDesigns.filter((d) => d.piece === studioPieceFilter);
-  }, [studioDesigns, studioPieceFilter]);
-
+  const standaloneDesigns = [SUIT_STUDIO_SAMPLE, ...savedDesigns.filter((d) => d.standalone)];
+  const outfitView = view === "ensemble" || view === "ghost";
   const activePieces = PIECE_ORDER.filter((k) => pieces[k]);
   const inspectedTemplate = view === "design" ? standaloneDesign : getGarment(currentPiece, styles[currentPiece], savedDesigns);
 
@@ -337,7 +315,7 @@ export function Panel(props: {
               [
                 { step: 1, num: "01", title: "Cloth" },
                 { step: 2, num: "02", title: "Pieces" },
-                { step: 3, num: "03", title: "Studio" },
+                { step: 3, num: "03", title: "Outfit" },
                 { step: 4, num: "04", title: "Details" },
               ] as const
             ).map((s) => {
@@ -367,13 +345,13 @@ export function Panel(props: {
                 <span className="text-xs font-medium text-ink">
                   Editing {view === "design" && standaloneDesign.standalone ? standaloneDesign.name : PIECE_TITLE[currentPiece]}
                 </span>
-                {activeStep === 1 && view === "ensemble" && activePieces.some((k) => pieceFabrics[k].slug !== selected) && (
+                {activeStep === 1 && outfitView && activePieces.some((k) => pieceFabrics[k].slug !== selected) && (
                   <button type="button" onClick={onMatchFabric} className="cursor-pointer text-xs underline underline-offset-2">
                     Apply cloth to all
                   </button>
                 )}
               </div>
-              {view === "ensemble" && activePieces.length > 1 && (
+              {outfitView && activePieces.length > 1 && (
                 <div role="group" aria-label="Choose garment to edit" className="mt-2 flex gap-1">
                   {activePieces.map((key) => (
                     <button key={key} type="button" aria-pressed={currentPiece === key} onClick={() => onTarget(key)}
@@ -631,6 +609,42 @@ export function Panel(props: {
                 );
               })}
             </div>
+            <details className="mt-4">
+              <summary className="cursor-pointer text-xs font-medium text-slate">Standalone designs</summary>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {standaloneDesigns.map((d) => {
+                  const isSelected = view === "design" && standaloneDesign.id === d.id;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => onSelectStandaloneDesign(d)}
+                      className={`group flex cursor-pointer flex-col border p-2 text-left transition-colors ${
+                        isSelected
+                          ? "border-ink bg-ink/[0.04]"
+                          : "border-ink/15 bg-white hover:border-ink/45"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={d.image}
+                        alt={d.name}
+                        loading="lazy"
+                        className="h-16 w-full bg-[#f7f7f7] object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                      <span className="mt-1.5 flex items-center gap-1 text-[9px] uppercase tracking-[0.12em] text-slate">
+                        <PieceGarmentIcon piece={d.piece} size={10} />
+                        <span>{PIECE_TITLE[d.piece]}</span>
+                      </span>
+                      <span className="mt-0.5 line-clamp-1 text-[10.5px] font-medium text-ink">
+                        {d.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
             <div className="mt-5 flex items-center justify-between gap-3">
               <button
                 type="button"
@@ -644,75 +658,56 @@ export function Panel(props: {
                 onClick={() => setActiveStep(3)}
                 className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
               >
-                Next: Studio →
+                Next: Outfit →
               </button>
             </div>
           </section>
           )}
 
-          {/* 03 — Studio Photo Gallery (every Jacket, Waistcoat & Trouser photograph) */}
           {activeStep === 3 && (
-          <section aria-labelledby="cm-studio-designs-h" className="cm-fade">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <StudioPhotoIcon size={14} className="text-slate" />
-                <h2 id="cm-studio-designs-h" className={label}>
-                  03 · Studio Photos ({studioDesigns.length})
-                </h2>
-              </div>
-            </div>
-
-            {/* Filter by Jacket / Waistcoat / Trousers icons */}
-            <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-              {PANEL_PIECE_ORDER.map((pk) => (
-                <button
-                  key={pk}
-                  type="button"
-                  aria-pressed={studioPieceFilter === pk}
-                  title={`Show ${PIECE_TITLE[pk]} studio photos`}
-                  onClick={() => setStudioPieceFilter(pk)}
-                  className={`inline-flex cursor-pointer items-center justify-center gap-1.5 border px-2 py-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] ${
-                    studioPieceFilter === pk
-                      ? "border-ink bg-ink text-ivory"
-                      : "border-ink/15 text-slate hover:text-ink"
-                  }`}
-                >
-                  <PieceGarmentIcon piece={pk} size={12} />
-                  <span>{PIECE_TITLE[pk]}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {visibleStudioDesigns.map((d) => {
-                const isSelected = view === "design" && standaloneDesign.id === d.id;
+          <section aria-labelledby="cm-outfit-h" className="cm-fade">
+            <h2 id="cm-outfit-h" className={label}>03 · Ghost model</h2>
+            <p className="mt-2 text-xs leading-5 text-slate">
+              Select a label on the model to edit its fabric. Add or remove pieces to see each layer.
+            </p>
+            <div className="mt-4 divide-y divide-ink/10 border-y border-ink/10">
+              {PANEL_PIECE_ORDER.map((piece) => {
+                const included = pieces[piece];
+                const title = PIECE_TITLE[piece];
+                const cloth = pieceFabrics[piece];
                 return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => onSelectStandaloneDesign(d)}
-                    className={`group flex cursor-pointer flex-col border p-2 text-left transition-colors ${
-                      isSelected
-                        ? "border-ink bg-ink/[0.04]"
-                        : "border-ink/15 bg-white hover:border-ink/45"
-                    }`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={d.image}
-                      alt={d.name}
-                      loading="lazy"
-                      className="h-16 w-full bg-[#f7f7f7] object-contain transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
-                  <span className="mt-1.5 flex items-center gap-1 text-[9px] uppercase tracking-[0.12em] text-slate">
-                      <PieceGarmentIcon piece={d.piece} size={10} />
-                      <span>{PIECE_TITLE[d.piece]}</span>
-                    </span>
-                    <span className="mt-0.5 line-clamp-1 text-[10.5px] font-medium text-ink">
-                      {d.name}
-                    </span>
-                  </button>
+                  <div key={piece} className="flex items-center gap-3 py-3">
+                    <PieceGarmentIcon piece={piece} size={24} />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium">{title}</div>
+                      {included && (
+                        <>
+                          <select
+                            aria-label={`${title} style`}
+                            value={getGarment(piece, styles[piece], savedDesigns).id}
+                            onChange={(e) => onSelectStyle(piece, e.target.value)}
+                            className="mt-1 block max-w-full cursor-pointer truncate bg-transparent text-xs"
+                          >
+                            {garmentsFor(piece, savedDesigns).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                          </select>
+                          <button type="button" onClick={() => { onTarget(piece); setActiveStep(1); }}
+                            className="mt-1 flex max-w-full cursor-pointer items-center gap-1.5 text-xs text-slate hover:underline">
+                            <span aria-hidden className="size-3 shrink-0 border border-ink/10 bg-cover" style={{ backgroundColor: cloth.hex, backgroundImage: `url("${cloth.thumb}")` }} />
+                            <span className="truncate">{cloth.name}</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-pressed={included}
+                      aria-label={`${included ? "Remove" : "Add"} ${title.toLowerCase()}`}
+                      onClick={() => togglePiece(piece)}
+                      className={`h-9 w-20 cursor-pointer border text-[10px] font-semibold uppercase tracking-wider ${included ? "border-ink bg-ink text-ivory" : "border-ink/30 hover:border-ink"}`}
+                    >
+                      {included ? "✓ In suit" : "+ Add"}
+                    </button>
+                  </div>
                 );
               })}
             </div>

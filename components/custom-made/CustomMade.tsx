@@ -242,7 +242,7 @@ export function CustomMade({
     return count === 1 ? target : "ensemble";
   });
   const studioOnly = view === "design" && standaloneDesign.standalone;
-  const currentPiece = view === "ensemble"
+  const currentPiece = view === "ensemble" || view === "ghost"
     ? (pieces[target] ? target : PIECE_ORDER.find((k) => pieces[k]) ?? target)
     : view === "design" ? standaloneDesign.piece : view;
   const { slug: fabricSlug, details } = studioOnly ? studioChoice : choices[currentPiece];
@@ -251,7 +251,9 @@ export function CustomMade({
     else setChoices((prev) => ({ ...prev, [currentPiece]: { ...prev[currentPiece], ...patch } }));
   }, [studioOnly, currentPiece]);
   const focusView = (next: StageView) => {
-    if (next !== "design" && next !== "ensemble") setTarget(next);
+    if (next !== "design" && next !== "ensemble" && next !== "ghost") setTarget(next);
+    if (next === "ghost") setActiveStep(3);
+    else if (activeStep === 3) setActiveStep(1);
     setView(next);
   };
   const { query: config, key: fitKey } = commissionLinks(choices, pieces, gender, styles);
@@ -482,7 +484,7 @@ export function CustomMade({
     const next = { ...pieces, [k]: !pieces[k] };
     setPieces(next);
     setTarget(next[k] ? k : PIECE_ORDER.find((piece) => next[piece]) ?? k);
-    setView("ensemble");
+    if (view !== "ghost") setView("ensemble");
   };
 
   const selectStyle = useCallback((piece: PieceKey, styleId: string, keepAll = false) => {
@@ -1161,7 +1163,8 @@ export function CustomMade({
         : "md:grid-cols-[minmax(0,1fr)_330px] lg:grid-cols-[minmax(0,1fr)_355px] xl:grid-cols-[minmax(0,1fr)_375px]"}`}>
         <div
           className={`z-10 md:relative md:top-0 md:h-full md:min-h-0 ${
-            mode === "cms" ? (editing ? "relative h-[85svh] min-h-[32rem]" : "relative h-[30svh]") : "sticky top-14 h-[48svh]"
+            mode === "cms" ? (editing ? "relative h-[85svh] min-h-[32rem]" : "relative h-[30svh]")
+              : view === "ghost" ? "sticky top-14 h-[48svh] min-h-80" : "sticky top-14 h-[48svh]"
           }`}
         >
           <Stage
@@ -1181,7 +1184,6 @@ export function CustomMade({
             onView={focusView}
             onTogglePiece={togglePiece}
             onSelectStyle={selectStyle}
-            onSelectStandaloneDesign={selectStandaloneDesign}
             reduce={reduce}
             savedDesigns={savedDesigns}
             standaloneDesign={standaloneDesign}
@@ -1240,7 +1242,10 @@ export function CustomMade({
         {mode === "preview" ? (
           <Panel
             activeStep={activeStep}
-            setActiveStep={setActiveStep}
+            setActiveStep={(step) => {
+              setActiveStep(step);
+              if (step === 3) setView("ghost");
+            }}
             pieceFabrics={pieceFabrics}
             currentPiece={currentPiece}
             onTarget={setTarget}
@@ -1261,7 +1266,7 @@ export function CustomMade({
             pieces={pieces}
             onTogglePiece={togglePiece}
             styles={styles}
-            onSelectStyle={selectStyle}
+            onSelectStyle={(piece, id) => selectStyle(piece, id, view === "ghost")}
             details={details}
             onChangeDetails={changeDetails}
             view={view}

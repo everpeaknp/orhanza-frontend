@@ -1,0 +1,243 @@
+"use client";
+
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import type { PieceChoices, PieceFabrics, PieceKey, Pieces } from "@/lib/custom-made";
+import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/lib/garments";
+import { prepareGarment, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
+
+// All placements share a 400 × 1000 mannequin, centred on the shirt placket.
+const layers: PieceKey[] = ["shirt", "trousers", "waistcoat", "jacket"];
+const placement = {
+  shirt: { top: 4, width: 356, height: 466 },
+  trousers: { top: 316, width: 218, height: 678 },
+  waistcoat: { top: 40, width: 222, height: 358 },
+  jacket: { top: 24, width: 360, height: 464 },
+};
+
+// Neck openings traced on a 400 × 400 projection of each original photograph.
+// The coat's back lining and lower vent must reveal the garments beneath them.
+const openings: Record<string, { neck: string; vent?: string }> = {
+  havana: {
+    neck: "M141 0 L141 36 Q142 97 180 201 Q219 97 221 36 L221 0Z",
+    vent: "M180 252 Q179 319 157 351 L203 351 Q182 319 180 252Z",
+  },
+  milano: { neck: "M147 0 L147 38 Q146 71 181 157 Q220 68 218 38 L218 0Z" },
+  roma: {
+    neck: "M144 0 L144 26 Q145 91 186 180 Q228 91 230 26 L230 0Z",
+    vent: "M186 270 Q184 324 166 356 L208 356 Q191 324 186 270Z",
+  },
+  "peak-four": { neck: "M145 0 L145 35 C126 64 165 139 193 180 C222 136 258 64 241 35 L241 0Z" },
+  "notch-three": { neck: "M123 0 L123 26 C107 46 148 151 173 192 C201 148 242 46 224 26 L224 0Z" },
+  "double-breasted": { neck: "M132 0 L132 25 C112 52 152 148 185 184 C220 143 257 53 239 25 L239 0Z" },
+};
+
+type Props = {
+  pieces: Pieces;
+  choices: PieceChoices;
+  styles: Styles;
+  fabrics: PieceFabrics;
+  savedDesigns: GarmentTemplate[];
+  currentPiece: PieceKey;
+  onTarget: (key: PieceKey) => void;
+  original: boolean;
+  zoom: boolean;
+};
+
+type LayerInput = {
+  template: GarmentTemplate;
+  fabric: PieceFabrics[PieceKey];
+  choice: PieceChoices[PieceKey];
+  original: boolean;
+  pieces: Pieces;
+};
+
+async function prepareLayer(input: LayerInput) {
+  const { template, fabric, choice, original, pieces } = input;
+  const [prep, texture] = await Promise.all([prepareGarment(template), prepareTexture(fabric.image)]);
+  const key = template.piece;
+  const { w, h } = prep;
+  const frame = renderScaledComposite(prep, template, fabric, texture, choice.details, original, w, h);
+
+  // Trim uneven photographic margins. For CMS photos the editor's masks isolate
+  // the garment from the rest of the photograph, including the backdrop.
+  let left = w, right = 0, top = h, bottom = 0;
+  for (let i = 0; i < w * h; i++) {
+    const a = i * 4 + 3;
+    if (!template.builtin) {
+      frame.data[a] = Math.min(frame.data[a], Math.max(prep.clothAlpha[i], prep.buttonAlpha[i]));
+    }
+    if (frame.data[a] < 128) continue;
+    const x = i % w, y = Math.floor(i / w);
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+  if (right <= left || bottom <= top) throw new Error("Empty garment mask");
+
+  const photo = document.createElement("canvas");
+  photo.width = w;
+  photo.height = h;
+  const pen = photo.getContext("2d")!;
+  pen.putImageData(frame, 0, 0);
+  const cut = template.builtin && openings[template.id];
+  if (cut) {
+    pen.scale(w / 400, h / 400);
+    pen.globalCompositeOperation = "destination-out";
+    if (pieces.shirt || (key === "jacket" && pieces.waistcoat)) pen.fill(new Path2D(cut.neck));
+    if (pieces.trousers && cut.vent) pen.fill(new Path2D(cut.vent));
+  }
+
+  return { ...input, photo, left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+type Layer = Awaited<ReturnType<typeof prepareLayer>>;
+
+function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer) {
+  const { template, pieces, photo, left, top, width, height } = layer;
+  const key = template.piece;
+  // Fit the inner layers inside the closed jacket and tuck the shirt into the waistband.
+  const box = key === "waistcoat" && pieces.jacket
+    ? { top: 30, width: 180, height: 290 }
+    : placement[key];
+  ctx.save();
+  if ((key === "waistcoat" || key === "shirt") && pieces.jacket) {
+    ctx.clip(new Path2D("M153 0 H247 V35 L254 55 V300 H146 V55 L153 35Z"));
+  } else if (key === "shirt" && pieces.trousers) {
+    ctx.clip(new Path2D("M0 0 H400 V490 H311 V325 H89 V490 H0Z"));
+  }
+  ctx.shadowColor = "rgba(0,0,0,0.22)";
+  ctx.shadowOffsetY = 4;
+  ctx.shadowBlur = 9;
+  ctx.drawImage(photo, left, top, width, height,
+    (400 - box.width) / 2, box.top, box.width, box.height);
+  ctx.restore();
+}
+
+export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostModel(props, ref) {
+  const { pieces, choices, styles, savedDesigns, fabrics, original, zoom, currentPiece, onTarget } = props;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const rendered = useRef<Layer[]>([]);
+  const pending = useRef<Promise<HTMLCanvasElement | null> | null>(null);
+  const [error, setError] = useState(false);
+  const templates = useMemo(() => layers.filter((key) => pieces[key])
+    .map((key) => getGarment(key, styles[key], savedDesigns)), [pieces, styles, savedDesigns]);
+
+  const legsOnly = pieces.trousers && templates.length === 1;
+  const start = legsOnly ? 300 : 0;
+  const height = (pieces.trousers ? 1000 : pieces.jacket || pieces.shirt ? 500 : 420) - start;
+  useEffect(() => {
+    const el = viewport.current;
+    if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
+  }, [zoom]);
+  useEffect(() => {
+    const target = canvas.current;
+    if (!target || !templates.length) return;
+    let cancelled = false;
+    setError(false);
+    // Keep the other garments intact when a fabric or finish changes.
+    const next = templates.map((template) => {
+      const choice = choices[template.piece];
+      const fabric = fabrics[template.piece];
+      const cached = rendered.current.find((layer) =>
+        layer.template === template && layer.fabric === fabric && layer.choice === choice &&
+        layer.original === original && layer.pieces === pieces
+      );
+      return cached ?? prepareLayer({ template, fabric, choice, original, pieces });
+    });
+    pending.current = Promise.all(next).then((loaded) => {
+      if (cancelled) return null;
+      rendered.current = loaded;
+      const ctx = target.getContext("2d")!;
+      ctx.setTransform(2, 0, 0, 2, 0, -start * 2);
+      ctx.clearRect(0, start, 400, height);
+      for (const layer of loaded) drawLayer(ctx, layer);
+      return target;
+    }).catch(() => {
+      if (!cancelled) setError(true);
+      return null;
+    });
+    return () => { cancelled = true; };
+  }, [templates, pieces, choices, fabrics, original, start, height]);
+
+  useImperativeHandle(ref, () => ({
+    async downloadPng(filename) {
+      const model = await pending.current;
+      if (!model) return;
+      const output = document.createElement("canvas");
+      output.width = model.width;
+      output.height = model.height;
+      const ctx = output.getContext("2d")!;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, output.width, output.height);
+      ctx.drawImage(model, 0, 0);
+      const link = document.createElement("a");
+      link.download = filename;
+      link.href = output.toDataURL("image/png");
+      link.click();
+    },
+  }));
+
+  if (!templates.length) {
+    return <p className="text-center text-sm text-slate">Add a garment to see it on the ghost model.</p>;
+  }
+
+  const scale = zoom ? 1.6 : 1;
+  const figureWidth = `min(${43 * scale}cqw, ${400 * 96 * scale / height}cqh)`;
+  const labelWidth = "clamp(84px, 25cqw, 164px)";
+  const contentWidth = zoom ? `max(100%, calc(${figureWidth} + 2 * ${labelWidth} + 2cqw))` : "100%";
+  const reach = `clamp(50% + ${labelWidth}, 48cqw, 50% + ${labelWidth} + 8cqw)`;
+  const pins = {
+    shirt: { x: 200, y: 62, row: 16 },
+    waistcoat: { x: pieces.jacket ? 198 : 155, y: pieces.jacket ? 184 : 236, row: pieces.trousers ? 46 : 64 },
+    jacket: { x: 303, y: 141, row: pieces.trousers ? 20 : 32 },
+    trousers: { x: 262, y: 605, row: legsOnly ? 46 : 68 },
+  };
+  return (
+    <div ref={viewport} data-ghost-model data-lenis-prevent={zoom || undefined} className="no-scrollbar h-full w-full overflow-auto" style={{ containerType: "size" }}>
+      <div className="relative mx-auto flex min-h-full items-center justify-center"
+        style={{ height: zoom ? "165%" : "100%", width: contentWidth }}>
+        {error && <p role="alert" className="absolute text-sm text-slate">Couldn’t load the outfit. Try another style.</p>}
+        <div className={error ? "invisible" : "relative"} style={{ width: figureWidth, aspectRatio: `400 / ${height}` }}>
+          <canvas ref={canvas} width={800} height={height * 2} className="block h-full w-full"
+            aria-label={`Ghost model wearing ${templates.map(t => t.name + " " + PIECE_TITLE[t.piece]).join(", ")}`} />
+          {templates.map((template) => {
+            const key = template.piece;
+            const pin = pins[key];
+            const cloth = fabrics[key];
+            const side = key === "shirt" || key === "waistcoat" ? "left" : "right";
+            const active = key === currentPiece;
+            const offset = Math.abs(pin.x - 200) / 4;
+            const y = (pin.y - start) / height * 100;
+            return (
+              <div key={key} className="pointer-events-none absolute inset-0">
+                <svg aria-hidden className="absolute h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 100 100"
+                  style={{ [side === "left" ? "right" : "left"]: `${50 + offset}%`, width: `calc(${reach} - ${offset}% - ${labelWidth} + 1px)`, transform: side === "left" ? "scaleX(-1)" : undefined }}>
+                  <path d={`M0 ${y} L64 ${pin.row} H100`} fill="none" stroke={active ? "#947035" : "#686868"} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                </svg>
+                <svg aria-hidden className="absolute -translate-x-1/2 -translate-y-1/2" width="14" height="14"
+                  style={{ left: `${pin.x / 4}%`, top: `${y}%` }}>
+                  <circle cx="7" cy="7" r="6" fill={active ? "#947035" : "#242424"} stroke="white" />
+                  <circle cx="7" cy="7" r="2" fill="white" />
+                </svg>
+                <button type="button" onClick={() => onTarget(key)} aria-pressed={active}
+                  aria-label={`Edit ${PIECE_TITLE[key]}, ${template.name}, ${cloth.name}`}
+                  title={`${template.name} · ${cloth.name}`}
+                  style={{ width: labelWidth, paddingBlock: "clamp(3px, 5cqh - 4px, 10px)", top: `${pin.row}%`, [side]: `calc(50% - ${reach})` }}
+                  className={`pointer-events-auto absolute -translate-y-1/2 cursor-pointer border px-2 text-left shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-gold lg:px-3 ${active ? "border-ink bg-ink text-white" : "border-ink/25 bg-white text-ink hover:border-ink"}`}>
+                  <span className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase lg:text-xs lg:tracking-wider">
+                    {PIECE_TITLE[key]}
+                    <span aria-hidden className="hidden size-3 shrink-0 border border-current/20 bg-cover sm:block" style={{ backgroundColor: cloth.hex, backgroundImage: `url("${cloth.thumb}")` }} />
+                  </span>
+                  <span className="mt-1 block truncate text-[11px] leading-tight lg:text-sm">{template.name}</span>
+                  <span className="hidden truncate text-xs opacity-80 lg:block">{cloth.name}</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+});

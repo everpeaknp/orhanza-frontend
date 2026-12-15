@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Tailored garment icons for selecting Ensemble, Jacket, Waistcoat, Trousers, and Studio Photo.
+ * Tailored garment icons for selecting Ensemble, Jacket, Waistcoat, Trousers, and Shirt.
  */
 import type { PieceKey } from "@/lib/custom-made";
 
@@ -99,27 +99,6 @@ export function TrousersIcon({ className = "", size = 18 }: IconProps) {
       <path d="M6.5 3.5h11l1 5.5-1.2 12h-4.1L12 10.5 10.8 21H6.7L5.5 9l1-5.5Z" />
       <path d="M6.1 6.2h11.8" />
       <path d="M9 3.5v2.7M12 3.5v2.7M15 3.5v2.7" />
-    </svg>
-  );
-}
-
-/** Studio photograph frame / camera viewfinder icon. */
-export function StudioPhotoIcon({ className = "", size = 18 }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M4 7.5h3.2L8.8 5h6.4l1.6 2.5H20v11.5H4V7.5Z" />
-      <circle cx="12" cy="13.2" r="3.3" />
     </svg>
   );
 }
