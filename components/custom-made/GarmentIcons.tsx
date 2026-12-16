@@ -1,8 +1,8 @@
 import type { Gender, PieceKey } from "@/lib/custom-made";
 
 type IconProps = {
+  piece: PieceKey | "ensemble";
   gender?: Gender;
-  className?: string;
   size?: number;
 };
 
@@ -35,7 +35,7 @@ const outlines = {
   },
 };
 
-function GarmentIcon({ piece, gender = "men", size = 20, className }: IconProps & { piece: PieceKey | "ensemble" }) {
+export function GarmentIcon({ piece, gender = "men", size = 20 }: IconProps) {
   const outline = outlines[piece];
   return (
     <svg
@@ -48,18 +48,9 @@ function GarmentIcon({ piece, gender = "men", size = 20, className }: IconProps 
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={className}
     >
       <path d={outline[gender]} />
       <path d={outline.detail} />
     </svg>
   );
-}
-
-export function EnsembleIcon(props: IconProps) {
-  return <GarmentIcon piece="ensemble" {...props} />;
-}
-
-export function PieceGarmentIcon(props: IconProps & { piece: PieceKey }) {
-  return <GarmentIcon {...props} />;
 }

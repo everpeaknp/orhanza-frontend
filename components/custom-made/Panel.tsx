@@ -30,7 +30,7 @@ import {
   type Pieces,
 } from "@/lib/custom-made";
 import { FabricGrid } from "./FabricGrid";
-import { EnsembleIcon, PieceGarmentIcon } from "./GarmentIcons";
+import { GarmentIcon } from "./GarmentIcons";
 import { GarmentThumbnail } from "./GarmentThumbnail";
 import type { StageView } from "./Stage";
 
@@ -353,12 +353,12 @@ export function Panel(props: {
                 )}
               </div>
               {outfitView && activePieces.length > 1 && (
-                <div role="group" aria-label="Choose garment to edit" className="mt-2 flex gap-1">
+                <div role="group" aria-label="Choose garment to edit" className="mt-2 flex">
                   {activePieces.map((key) => (
                     <button key={key} type="button" aria-pressed={currentPiece === key} onClick={() => onTarget(key)}
-                      className="flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 border border-ink/15 py-1.5 text-[11px] aria-pressed:border-ink aria-pressed:bg-ink/[0.05]">
-                      <PieceGarmentIcon piece={key} gender={gender} size={16} />
-                      {PIECE_TITLE[key]}
+                      className="flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 py-1.5 text-[11px] text-slate underline-offset-4 transition-colors hover:text-ink focus-visible:underline aria-pressed:font-medium aria-pressed:text-ink aria-pressed:underline">
+                      <GarmentIcon piece={key} gender={gender} size={24} />
+                      <span>{PIECE_TITLE[key]}</span>
                     </button>
                   ))}
                 </div>
@@ -520,7 +520,7 @@ export function Panel(props: {
                 onClick={() => onFocusPiece("ensemble")}
                 className="inline-flex cursor-pointer items-center gap-1 text-[10px] uppercase tracking-[0.15em] text-slate underline-offset-4 hover:text-ink hover:underline"
               >
-                <EnsembleIcon gender={gender} size={13} />
+                <GarmentIcon piece="ensemble" gender={gender} size={16} />
                 <span>All</span>
               </button>
             </div>
@@ -541,7 +541,7 @@ export function Panel(props: {
                             onClick={() => onFocusPiece(pieceKey)}
                             className="inline-flex cursor-pointer items-center gap-1.5 text-left text-[14px] font-medium text-ink hover:text-gold"
                           >
-                            <PieceGarmentIcon piece={pieceKey} gender={gender} size={16} />
+                            <GarmentIcon piece={pieceKey} gender={gender} />
                             <span>{PIECE_TITLE[pieceKey]}</span>
                           </button>
                           <span className="truncate text-[11px] text-slate">· {activeGarment.name}</span>
@@ -633,9 +633,8 @@ export function Panel(props: {
                         loading="lazy"
                         className="h-16 w-full bg-[#f7f7f7] object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                       />
-                      <span className="mt-1.5 flex items-center gap-1 text-[9px] uppercase tracking-[0.12em] text-slate">
-                        <PieceGarmentIcon piece={d.piece} size={10} />
-                        <span>{PIECE_TITLE[d.piece]}</span>
+                      <span className="mt-1.5 text-[9px] uppercase tracking-[0.12em] text-slate">
+                        {PIECE_TITLE[d.piece]}
                       </span>
                       <span className="mt-0.5 line-clamp-1 text-[10.5px] font-medium text-ink">
                         {d.name}
@@ -677,7 +676,7 @@ export function Panel(props: {
                 const cloth = pieceFabrics[piece];
                 return (
                   <div key={piece} className="flex items-center gap-3 py-3">
-                    <PieceGarmentIcon piece={piece} gender={gender} size={24} />
+                    <GarmentIcon piece={piece} gender={gender} size={24} />
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">{title}</div>
                       {included && (
