@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { LocalBucket } from "../lib/local-bucket.ts";
+import { GARMENTS, newSilhouette, recordToGarmentTemplate, type GarmentTemplate } from "../lib/garments.ts";
 import { handleSuitStudioApi } from "../lib/suit-studio-server.ts";
 
 const origin = "https://studio.test";
@@ -58,6 +59,55 @@ async function setup(t: test.TestContext) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   return new LocalBucket(dir);
 }
+
+function productCopy(source: GarmentTemplate) {
+  return {
+    name: "Custom " + source.name,
+    piece: source.piece, imageUrl: source.image, width: source.w, height: source.h,
+    regions: source.regions, baseLuminance: source.baseLuminance ?? 24,
+    protectWhite: source.protectWhite ?? false, silhouette: newSilhouette(source.id),
+  };
+}
+
+test("all product templates can be saved without re-uploading and only listed copies appear in Custom Made", async (t) => {
+  const b = await setup(t);
+  for (const source of GARMENTS) {
+    const body = productCopy(source);
+    body.silhouette.men = [0, 1, -2, 3];
+    body.silhouette.women = [10, -10, 5, -4];
+    body.silhouette.listed = source === GARMENTS[0];
+    const created = await response(b, "/api/designs", { method: "POST", body });
+    assert.equal(created.status, 201, source.id + " " + created.body.error);
+    const loaded = await response(b, "/api/designs/" + created.body.id);
+    const copy = recordToGarmentTemplate(loaded.body);
+    assert.deepEqual(copy.silhouette, body.silhouette);
+    assert.equal(copy.image, source.image);
+    assert.equal(copy.repeat, source.repeat);
+    assert.equal(copy.lumCut, source.lumCut);
+    assert.equal(copy.cutoutWhiteBg, source.cutoutWhiteBg ?? false);
+  }
+  assert.equal((await response(b, "/api/designs")).body.items.length, GARMENTS.length);
+  const url = "/api/designs?scope=customer";
+  const { items } = (await response(b, url)).body;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].silhouette.sourceId, GARMENTS[0].id);
+  assert.deepEqual((await response(b, url, { actor: "someone-else" })).body.items, []);
+});
+
+test("product copies require the correct source image, placement and valid cut settings", async (t) => {
+  const b = await setup(t);
+  const body = productCopy(GARMENTS[0]);
+  for (const patch of [
+    { imageUrl: "/other.jpg" }, { width: body.width + 1 }, { piece: "custom" },
+    { silhouette: { ...body.silhouette, sourceId: "unknown" } },
+    { silhouette: { ...body.silhouette, men: [11, 0, 0, 0] } },
+    { silhouette: { ...body.silhouette, women: [0, 0.5, 0, 0] } },
+    { silhouette: { ...body.silhouette, men: [1, 2] } },
+  ]) {
+    const created = await response(b, "/api/designs", { method: "POST", body: { ...body, ...patch } });
+    assert.equal(created.status, 400);
+  }
+});
 
 async function asset(bucket: LocalBucket, actor = "owner") {
   const r = await response(bucket, "/api/assets", {
@@ -143,6 +193,25 @@ test("saved photograph, design regions and fabric persist and are reusable", asy
   });
   assert.equal(second.status, 201);
   assert.equal((await response(b, "/api/designs")).body.items.length, 2);
+});
+
+test("deletion checks the reviewed revision and leaves other designs and the shared photo intact", async (t) => {
+  const b = await setup(t);
+  const imageUrl = await asset(b);
+  const create = () => response(b, "/api/designs", { method: "POST", body: design(imageUrl) });
+  const first = (await create()).body;
+  const second = (await create()).body;
+  const url = `/api/designs/${first.id}`;
+  const remove = (revision: number) => response(b, url, {
+    method: "DELETE", headers: { "If-Match": `"${revision}"` },
+  });
+  await response(b, url, { method: "PUT", body: { ...first, expectedRevision: first.revision, name: "Revised" } });
+  assert.equal((await remove(first.revision)).status, 412);
+  assert.equal((await response(b, url)).body.name, "Revised");
+  assert.equal((await remove(first.revision + 1)).status, 200);
+  assert.equal((await response(b, url)).status, 404);
+  assert.equal((await response(b, "/api/designs")).body.items[0].id, second.id);
+  assert.equal((await handleSuitStudioApi(request(imageUrl), { BUCKET: b })).status, 200);
 });
 
 test("shirt templates keep their placement through saving, reloading and editing", async (t) => {

@@ -11,22 +11,20 @@
  *  - Sub-tab 2: `Fabrics` — library of saved swatches + reusable fabric swatch uploader with immediate live preview,
  *    pattern size, pattern angle, and persistent save across all designs.
  */
-import Lenis from "lenis";
-import { cancelFrame, frame } from "motion";
 import { useEffect, useRef } from "react";
-import type { Fabric, PieceKey } from "@/lib/custom-made";
+import { DesignLibrary } from "./DesignLibrary";
+import { ProductTemplates, SilhouetteControls } from "./ProductTemplates";
+import type { Fabric, Gender, PieceKey } from "@/lib/custom-made";
 import {
-  GARMENTS,
-  PIECE_TITLE,
   REGION_COLOURS,
-  SUIT_STUDIO_SAMPLE,
+  PIECE_TITLE,
   type GarmentTemplate,
   type RegionKind,
   type TailoringDetails,
 } from "@/lib/garments";
-import type { DraftDesign, EditorTool } from "./StudioEditorCanvas";
+import type { DraftDesign } from "./StudioEditorCanvas";
 
-export type CmsSection = "designs" | "fabrics";
+export type CmsSection = "designs" | "templates" | "fabrics";
 
 export type UploadedFabricDraft = {
   name: string;
@@ -38,6 +36,8 @@ export type UploadedFabricDraft = {
 };
 
 export function StoreOwnerCms({
+  gender,
+  onGender,
   section,
   onSectionChange,
   editing,
@@ -46,13 +46,12 @@ export function StoreOwnerCms({
   saving,
   photoReady,
   brushActive,
-  tool,
   drawingOutline,
-  historyCount,
   regionKind,
   regionNameInput,
   selectedRegionId,
   designError,
+  uploadingPhoto,
   savedDesigns,
   activeTemplateId,
   onAddDesign,
@@ -65,12 +64,10 @@ export function StoreOwnerCms({
   onUseSampleTemplate,
   onRegionKindChange,
   onRegionNameInputChange,
-  onStartOutline,
   onStartSeparateArea,
   onSelectRegion,
   onChangeSelectedRegionAngle,
   onRemoveSelectedRegion,
-  onUndoRegion,
   onAutoCalibrate,
   onSaveDesign,
   designFileInputRef,
@@ -89,6 +86,8 @@ export function StoreOwnerCms({
   livePreview,
   onToggleLivePreview,
 }: {
+  gender: Gender;
+  onGender: (gender: Gender) => void;
   section: CmsSection;
   onSectionChange: (s: CmsSection) => void;
   editing: boolean;
@@ -97,31 +96,28 @@ export function StoreOwnerCms({
   saving: boolean;
   photoReady: boolean;
   brushActive: boolean;
-  tool: EditorTool;
   drawingOutline: boolean;
-  historyCount: number;
   regionKind: RegionKind;
   regionNameInput: string;
   selectedRegionId: string | null;
   designError: string;
+  uploadingPhoto: boolean;
   savedDesigns: GarmentTemplate[];
   activeTemplateId: string;
   onAddDesign: () => void;
   onEditDesign: (template: GarmentTemplate) => void;
   onPreviewDesign: (template: GarmentTemplate) => void;
-  onDeleteDesign: (template: GarmentTemplate) => void;
+  onDeleteDesign: (template: GarmentTemplate) => Promise<void>;
   onBackToDesigns: () => void;
   onChangeDraft: (patch: Partial<DraftDesign>) => void;
   onUploadDesignPhoto: (file: File) => void;
   onUseSampleTemplate: () => void;
   onRegionKindChange: (kind: RegionKind) => void;
   onRegionNameInputChange: (val: string) => void;
-  onStartOutline: () => void;
   onStartSeparateArea: () => void;
   onSelectRegion: (id: string) => void;
   onChangeSelectedRegionAngle: (angle: number) => void;
   onRemoveSelectedRegion: () => void;
-  onUndoRegion: () => void;
   onAutoCalibrate: () => void;
   onSaveDesign: (e: React.FormEvent) => void;
   designFileInputRef: React.RefObject<HTMLInputElement | null>;
@@ -141,330 +137,125 @@ export function StoreOwnerCms({
   onToggleLivePreview: () => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
   const fabricFileRef = useRef<HTMLInputElement>(null);
 
-  // Scoped Lenis smooth scroll on desktop
   useEffect(() => {
-    const wrapper = scroller.current;
-    const content = inner.current;
-    if (!wrapper || !content) return;
-    const desk = window.matchMedia("(min-width: 768px)");
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let lenis: Lenis | null = null;
-    let update: ((d: { timestamp: number }) => void) | null = null;
-    const stop = () => {
-      if (update) cancelFrame(update);
-      update = null;
-      lenis?.destroy();
-      lenis = null;
-    };
-    const sync = () => {
-      stop();
-      if (desk.matches) wrapper.setAttribute("data-lenis-prevent", "");
-      else wrapper.removeAttribute("data-lenis-prevent");
-      if (!desk.matches || calm.matches) return;
-      const l = new Lenis({ wrapper, content, lerp: 0.07, wheelMultiplier: 0.85, smoothWheel: true });
-      lenis = l;
-      update = (d) => l.raf(d.timestamp);
-      frame.update(update, true);
-    };
-    sync();
-    desk.addEventListener("change", sync);
-    calm.addEventListener("change", sync);
-    return () => {
-      desk.removeEventListener("change", sync);
-      calm.removeEventListener("change", sync);
-      stop();
-    };
-  }, []);
+    scroller.current?.scrollTo({ top: 0 });
+  }, [section, editing]);
 
   const selectedRegion = draft?.regions.find((r) => r.id === selectedRegionId) ?? null;
   const label = "text-xs font-medium uppercase tracking-[0.18em] text-slate";
 
   return (
-    <div ref={scroller} className="relative bg-white text-ink md:h-full md:overflow-y-auto md:overscroll-contain">
-      <div ref={inner} className="px-4 pb-24 pt-5 md:px-5 md:pb-12 md:pt-6">
-        <h2 className="text-xl font-medium tracking-tight">
-          Catalogue
-        </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-slate">
-          Manage your designs and fabrics.
-        </p>
-
+    <div ref={scroller} data-lenis-prevent className="relative min-w-0 bg-white text-ink md:h-full md:overflow-y-auto md:overscroll-contain">
+      <div className="px-4 pb-24 md:px-5 md:pb-12">
+        {editing && <input ref={designFileInputRef} type="file" hidden
+          accept="image/jpeg,image/png,image/webp" disabled={saving || drawingOutline || brushActive}
+          onChange={e => {
+            const file = e.target.files?.[0];
+            if (file) onUploadDesignPhoto(file);
+            e.target.value = "";
+          }}
+        />}
         {/* Sub-tabs: Design templates | Fabrics */}
-        <nav aria-label="Manage catalogue" className="sticky top-14 z-20 mt-6 grid grid-cols-2 border border-ink/15 bg-white p-1 shadow-sm md:top-0">
+        <nav aria-label="Manage catalogue" className="flex border-b border-ink/15 bg-white pt-2 [&>button]:flex-1">
           <button
             type="button"
             aria-pressed={section === "designs"}
             onClick={() => onSectionChange("designs")}
-            className={`cursor-pointer py-2.5 text-sm font-medium uppercase tracking-[0.18em] transition-colors ${
-              section === "designs" ? "bg-ink text-ivory" : "text-slate hover:text-ink"
+            className={`min-h-12 cursor-pointer border-b-2 text-sm font-medium transition-colors ${
+              section === "designs" ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
             }`}
           >
-            Designs ({1 + savedDesigns.length})
+            {editing ? "Edit design" : `Designs (${savedDesigns.length})`}
           </button>
+          {!editing && <button type="button" aria-pressed={section === "templates"}
+            className="min-h-12 cursor-pointer border-b-2 border-transparent text-sm font-medium text-slate hover:text-ink aria-pressed:border-ink aria-pressed:text-ink"
+            onClick={() => onSectionChange("templates")}>Templates</button>}
           <button
             type="button"
+            disabled={saving || brushActive || (editing && !photoReady)}
             aria-pressed={section === "fabrics"}
             onClick={() => onSectionChange("fabrics")}
-            className={`cursor-pointer py-2.5 text-sm font-medium uppercase tracking-[0.18em] transition-colors ${
-              section === "fabrics" ? "bg-ink text-ivory" : "text-slate hover:text-ink"
+            className={`min-h-12 cursor-pointer border-b-2 text-sm font-medium transition-colors ${
+              section === "fabrics" ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
             }`}
           >
             Fabrics ({savedFabrics.length})
           </button>
         </nav>
 
-        {/* ── SUB-TAB 1: DESIGN TEMPLATES LIBRARY ── */}
-        <form key={currentFabric.hex} className="mt-5 border-b border-ink/12 pb-5" onSubmit={(event) => {
-          event.preventDefault();
-          const input = event.currentTarget.elements.namedItem("owner-colour") as HTMLInputElement;
-          const value = input.value.trim();
-          const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(value);
-          let hex = value.replace(/^#/, "");
-          if (rgb && rgb.slice(1).every(channel => Number(channel) <= 255)) {
-            hex = rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, "0")).join("");
-          }
-          if (/^[\da-f]{3}$/i.test(hex)) hex = [...hex].map(digit => digit + digit).join("");
-          if (!/^[\da-f]{6}$/i.test(hex)) {
-            input.setCustomValidity("Use #000, #000000 or rgb(0, 0, 0).");
-            input.reportValidity();
-            return;
-          }
-          onChangeColour(`#${hex}`);
-        }}>
-          <fieldset disabled={saving} className="min-w-0">
-            <label htmlFor="owner-colour" className="text-base font-medium">Garment colour</label>
-            <p className="mt-1 text-sm text-slate">Apply a solid colour, or upload a fabric swatch for texture.</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <input type="color" aria-label="Choose garment colour" value={currentFabric.hex} onChange={event => onChangeColour(event.target.value)} className="h-11 w-12 cursor-pointer border border-ink/20 bg-white p-1" />
-              <input id="owner-colour" name="owner-colour" defaultValue={currentFabric.hex} placeholder="#000000 or rgb(0, 0, 0)" onInput={event => event.currentTarget.setCustomValidity("")} className="h-11 min-w-0 flex-1 border border-ink/20 px-3 text-base" />
-              <button type="submit" className="h-11 bg-ink px-4 text-sm text-white">Apply colour</button>
-            </div>
-            {editing && <button type="button" disabled={!photoReady || drawingOutline || brushActive} aria-pressed={livePreview} onClick={onToggleLivePreview} className="mt-3 min-h-11 text-sm underline underline-offset-4 disabled:opacity-40">{livePreview ? "Return to marking areas" : "Preview colour on design"}</button>}
-          </fieldset>
-        </form>
-
         {section === "designs" && !editing && (
-          <div className="cm-fade mt-7">
-            <div className="flex items-center justify-between gap-4">
-              <h3 className={label}>Design Templates</h3>
-              <button
-                type="button"
-                onClick={onAddDesign}
-                className="cursor-pointer bg-ink px-4 py-2 text-sm font-medium uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:text-ink"
-              >
-                + Add design
-              </button>
-            </div>
+          <DesignLibrary gender={gender} onTemplates={() => onSectionChange("templates")} designs={savedDesigns} activeId={activeTemplateId}
+            onAdd={onAddDesign} onEdit={onEditDesign} onPreview={onPreviewDesign} onDelete={onDeleteDesign} />
+        )}
 
-            <div className="mt-4 space-y-2.5">
-              {/* Built-in Suit Studio Sample + Saved CMS Designs */}
-              {[SUIT_STUDIO_SAMPLE, ...savedDesigns].map((tmpl) => {
-                const isCurrent = activeTemplateId === tmpl.id;
-                return (
-                  <div
-                    key={tmpl.id}
-                    className={`flex items-center gap-3.5 border p-3 transition-colors ${
-                      isCurrent ? "border-ink bg-ink/[0.02]" : "border-ink/15 bg-white"
-                    }`}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={tmpl.image}
-                      alt={tmpl.name}
-                      className="h-16 w-14 shrink-0 border border-ink/10 bg-[#f6f6f6] object-contain"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-base font-medium text-ink">{tmpl.name}</p>
-                      <p className="mt-0.5 text-sm text-slate">
-                        {tmpl.builtin
-                          ? "Included Suit Studio sample · ready to customise"
-                          : `${tmpl.regions.length} region${tmpl.regions.length === 1 ? "" : "s"} · ${
-                              tmpl.standalone ? "Standalone design" : `${PIECE_TITLE[tmpl.piece]} silhouette`
-                            }`}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onEditDesign(tmpl)}
-                        className="cursor-pointer text-sm font-medium uppercase tracking-[0.14em] text-ink underline underline-offset-4 hover:text-gold"
-                      >
-                        {tmpl.builtin ? "Use as starting point" : "Edit template"}
-                      </button>
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => onPreviewDesign(tmpl)}
-                          className="cursor-pointer text-sm text-slate underline underline-offset-4 hover:text-ink"
-                        >
-                          Preview
-                        </button>
-                        {!tmpl.builtin && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteDesign(tmpl)}
-                            className="cursor-pointer text-sm text-[#a45142] underline underline-offset-4 hover:opacity-75"
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-6 border border-ink/15 bg-ink/[0.02] p-4 text-sm leading-relaxed text-slate">
-              <strong className="block font-medium text-ink">Each design starts with a real photograph.</strong>
-              <p className="mt-1">
-                Paint where fabric should appear, keep shirt or lining details excluded, calibrate shading, and save. You can edit templates here without changing application code.
-              </p>
-            </div>
-
-            {/* Orhanza Studio Silhouettes available as starting points */}
-            <details className="mt-6 border-t border-ink/12 pt-4">
-              <summary className="cursor-pointer text-sm font-medium uppercase tracking-[0.18em] text-slate hover:text-ink">
-                Orhanza built-in silhouettes ({GARMENTS.length} starting points)
-              </summary>
-              <div className="mt-3 space-y-2">
-                {GARMENTS.map((g) => (
-                  <div key={g.id} className="flex items-center gap-3 border border-ink/12 p-2.5">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={g.image}
-                      alt={g.name}
-                      className="h-12 w-10 shrink-0 bg-[#f7f7f7] object-contain"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-ink">
-                        {PIECE_TITLE[g.piece]} — {g.name}
-                      </p>
-                      <p className="truncate text-sm text-slate">{g.detail}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => onEditDesign(g)}
-                        className="cursor-pointer text-sm text-ink underline underline-offset-4 hover:text-gold"
-                      >
-                        Customise copy
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onPreviewDesign(g)}
-                        className="cursor-pointer text-sm text-slate underline underline-offset-4 hover:text-ink"
-                      >
-                        Preview
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </details>
-          </div>
+        {section === "templates" && !editing && (
+          <ProductTemplates gender={gender} onGender={onGender} activeId={activeTemplateId}
+            onPreview={onPreviewDesign} onEdit={onEditDesign} />
         )}
 
         {/* ── SUB-TAB 1B: INTERACTIVE DESIGN TEMPLATE EDITOR FORM ── */}
         {section === "designs" && editing && draft && (
-          <form onSubmit={onSaveDesign} noValidate className="cm-fade mt-6">
-            <fieldset disabled={saving} className="min-w-0">
-            <button
-              type="button"
-              onClick={onBackToDesigns}
-              className="cursor-pointer text-sm font-medium uppercase tracking-[0.16em] text-slate underline underline-offset-4 hover:text-ink"
-            >
-              ← Back to designs
-            </button>
-
-            <div className="mt-4 flex items-baseline justify-between gap-4 border-b border-ink/12 pb-3">
-              <h3 className="text-[18px] font-normal text-ink">
-                {draft.id ? "Edit design template" : "New design template"}
-              </h3>
-              <span className="text-sm uppercase tracking-[0.14em] text-slate">
-                {dirty ? "Unsaved changes" : draft.id ? "Saved template" : "Unsaved draft"}
-              </span>
+          <form onSubmit={onSaveDesign} noValidate className="cm-fade">
+            <div className={`sticky z-20 border-b border-ink/10 bg-white py-3 md:top-0 ${draft.silhouette && livePreview ? "top-[calc(3.5rem+max(36svh,14rem))]" : "top-14"}`}>
+              <div className="flex items-center justify-between gap-2">
+                <button type="button" disabled={saving || brushActive} onClick={onBackToDesigns}
+                  className="min-h-10 cursor-pointer text-sm text-slate hover:text-ink">← Designs</button>
+                <span className="text-xs text-slate">{dirty ? "Unsaved changes" : draft.id ? "Saved" : "New design"}</span>
+                <button type="submit" disabled={saving || drawingOutline || brushActive || (!dirty && !!draft.id)}
+                  className="min-h-11 cursor-pointer bg-ink px-4 text-sm font-medium text-white hover:bg-ink/85 disabled:cursor-not-allowed disabled:opacity-45">
+                  {uploadingPhoto ? "Loading photo…" : saving ? "Saving…" : draft.id ? "Save changes" : "Save design"}
+                </button>
+              </div>
+              {designError && <p role="alert" className="mt-2 text-sm text-[#993c31]">{designError}</p>}
             </div>
-
-            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[1.4fr_1fr]">
-              <label className="block">
-                <span className="block text-sm font-medium uppercase tracking-[0.16em] text-slate">
-                  Design name
-                </span>
-                <input
-                  value={draft.name}
-                  maxLength={90}
-                  onChange={(e) => onChangeDraft({ name: e.target.value })}
-                  placeholder="e.g. Double-breasted wedding jacket"
-                  required
-                  className="mt-1.5 h-10 w-full border border-ink/25 bg-white px-3 text-sm text-ink outline-none focus:border-ink"
-                />
+            <fieldset disabled={saving || brushActive} className="min-w-0">
+            <div className="mt-4 grid gap-3 xl:grid-cols-[1.3fr_1fr]">
+              <label className="min-w-0 text-sm font-medium">Design name
+                <input value={draft.name} maxLength={90} onChange={e => onChangeDraft({ name: e.target.value })}
+                  placeholder="e.g. Linen jacket" required
+                  className="mt-1.5 block h-11 w-full border border-ink/20 bg-white px-3 font-normal outline-none focus:border-ink" />
               </label>
-
-              <label className="block">
-                <span className="block text-sm font-medium uppercase tracking-[0.16em] text-slate">
-                  Placement in Custom Made
-                </span>
-                <select
-                  value={draft.piece}
-                  onChange={(e) => onChangeDraft({ piece: e.target.value as PieceKey | "custom" })}
-                  className="mt-1.5 h-10 w-full border border-ink/25 bg-white px-3 text-sm text-ink outline-none focus:border-ink"
-                >
+              {draft.silhouette && draft.piece !== "custom" ? (
+                <div className="text-sm font-medium">Placement
+                  <p className="mt-1.5 flex h-11 items-center text-sm font-normal">{PIECE_TITLE[draft.piece]}</p>
+                </div>
+              ) : <label className="min-w-0 text-sm font-medium">Placement
+                <select value={draft.piece} onChange={e => onChangeDraft({ piece: e.target.value as PieceKey | "custom" })}
+                  className="mt-1.5 block h-11 w-full border border-ink/20 bg-white px-3 font-normal outline-none focus:border-ink">
                   <option value="custom">Standalone design</option>
-                  <option value="jacket">Jacket silhouette</option>
-                  <option value="trousers">Trousers silhouette</option>
-                  <option value="waistcoat">Waistcoat silhouette</option>
-                  <option value="shirt">Shirt silhouette</option>
+                  <option value="jacket">Jacket</option>
+                  <option value="trousers">Trousers</option>
+                  <option value="waistcoat">Waistcoat</option>
+                  <option value="shirt">Shirt</option>
                 </select>
-              </label>
+              </label>}
             </div>
 
+            {draft.silhouette && livePreview && (
+              <SilhouetteControls silhouette={draft.silhouette} gender={gender} onGender={onGender}
+                onChange={silhouette => onChangeDraft({ silhouette })} />
+            )}
             {/* Garment photograph upload area */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-dashed border-ink/25 bg-ink/[0.02] px-4 py-3">
-              <div>
-                <strong className="block text-sm font-medium text-ink">
-                  {photoReady ? "Garment photo ready" : "Garment photograph"}
-                </strong>
-                <p className="text-sm text-slate">
-                  {photoReady ? "Upload another photo or switch to sample." : "Flat, evenly lit JPG, PNG or WebP."}
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => designFileInputRef.current?.click()}
-                  className="cursor-pointer border border-ink bg-white px-3.5 py-1.5 text-xs font-medium uppercase tracking-[0.16em] text-ink transition-colors hover:bg-ink hover:text-ivory disabled:opacity-45"
-                >
-                  {photoReady ? "Replace photo" : "Upload photo"}
-                </button>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={onUseSampleTemplate}
-                  className="cursor-pointer text-sm text-slate underline underline-offset-4 hover:text-ink disabled:opacity-45"
-                >
-                  Use sample
-                </button>
-              </div>
-              <input
-                ref={designFileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) onUploadDesignPhoto(f);
-                  e.target.value = "";
-                }}
-                className="sr-only"
-              />
-            </div>
+            {!draft.silhouette && <div className="mt-4 flex flex-wrap items-center gap-3 border-b border-ink/10 pb-4">
+              {draft.imageUrl ? (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={draft.imageUrl} alt="" className="h-12 w-10 object-contain" />
+                  <span className="flex-1 text-xs text-slate">{draft.width} × {draft.height} px</span>
+                </>
+              ) : <p className="w-full text-sm text-slate">Choose a JPG, PNG or WebP up to 20 MB.</p>}
+              <button type="button" disabled={drawingOutline} onClick={() => designFileInputRef.current?.click()}
+                className="min-h-10 cursor-pointer border border-ink/20 px-3 text-sm hover:border-ink disabled:opacity-40">
+                {draft.imageUrl ? "Replace photo" : "Upload photo"}
+              </button>
+              {!draft.imageUrl && <button type="button" onClick={onUseSampleTemplate}
+                className="min-h-10 cursor-pointer text-sm underline underline-offset-4">Use sample</button>}
+            </div>}
 
             {/* Paint / Outline the fabric areas */}
-            <div className="mt-5">
+            {photoReady && !livePreview && <fieldset className="mt-5 min-w-0">
               <div className="flex items-baseline justify-between">
                 <h4 className={label}>Mark fabric areas</h4>
                 <span className="text-sm text-slate">
@@ -472,8 +263,12 @@ export function StoreOwnerCms({
                 </span>
               </div>
 
-              {/* 1-click Region Kind Pills */}
-              <div role="radiogroup" aria-label="What to paint" className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              <p className="mt-2 text-sm leading-5 text-slate">
+                {selectedRegion
+                  ? "Select an area to refine it, or start a separate one."
+                  : "Choose what to mark, then brush over the photo to create an area."}
+              </p>
+              <div role="radiogroup" aria-label="What to paint" className="mt-2.5 grid grid-cols-2 gap-1.5">
                 {(
                   [
                     { kind: "fabric", title: "Main fabric" },
@@ -508,34 +303,23 @@ export function StoreOwnerCms({
                 })}
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <input
-                  value={regionNameInput}
-                  maxLength={60}
-                  onChange={(e) => onRegionNameInputChange(e.target.value)}
-                  placeholder="Optional area label (e.g. Left sleeve)"
-                  className="h-9 min-w-[180px] flex-1 border border-ink/20 bg-white px-3 text-sm text-ink outline-none focus:border-ink"
-                />
-                {tool === "outline" ? (
-                  <button
-                    type="button"
-                    disabled={!photoReady || drawingOutline || saving}
-                    onClick={onStartOutline}
-                    className="h-9 cursor-pointer border border-ink bg-white px-3.5 text-xs font-medium uppercase tracking-[0.16em] text-ink transition-colors hover:bg-ink hover:text-ivory disabled:opacity-45"
-                  >
-                    Start outline
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!photoReady || brushActive || saving}
-                    onClick={onStartSeparateArea}
-                    className="h-9 cursor-pointer border border-ink/20 bg-white px-3 text-sm font-medium text-ink transition-colors hover:border-ink disabled:opacity-45"
-                  >
+              {selectedRegion ? (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <button type="button" onClick={onStartSeparateArea} className="min-h-10 cursor-pointer font-medium hover:underline">
                     + New area
                   </button>
-                )}
-              </div>
+                  <button type="button" onClick={onRemoveSelectedRegion}
+                    className="min-h-10 cursor-pointer text-[#993c31] hover:underline">
+                    Remove selected area
+                  </button>
+                </div>
+              ) : (
+                <input value={regionNameInput} maxLength={60}
+                  onChange={e => onRegionNameInputChange(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }}
+                  aria-label="New area name" placeholder="New area name (optional)"
+                  className="mt-3 h-10 w-full border border-ink/20 bg-white px-3 text-sm text-ink outline-none focus:border-ink" />
+              )}
 
               {/* Region list */}
               {draft.regions.length > 0 && (
@@ -546,6 +330,8 @@ export function StoreOwnerCms({
                       <button
                         key={r.id}
                         type="button"
+                        disabled={drawingOutline}
+                        aria-pressed={isSel}
                         onClick={() => onSelectRegion(r.id)}
                         className={`flex w-full cursor-pointer items-center gap-2.5 border px-3 py-2 text-left text-sm transition-colors ${
                           isSel
@@ -569,11 +355,9 @@ export function StoreOwnerCms({
               )}
 
               {/* Selected region controls */}
-              {(selectedRegion || historyCount > 0) && (
-                <div className="mt-3 border border-ink/12 bg-ink/[0.015] p-3">
-                  {selectedRegion && (
-                    <label className="block text-sm text-slate">
-                      <span className="flex items-center justify-between">
+              {selectedRegion && (selectedRegion.kind === "lapel" || selectedRegion.kind === "fabric") && (
+                <label className="mt-3 block text-sm text-slate">
+                  <span className="flex items-center justify-between">
                         <span>Fabric angle</span>
                         <strong className="font-medium text-ink">{selectedRegion.rotation || 0}°</strong>
                       </span>
@@ -586,32 +370,12 @@ export function StoreOwnerCms({
                         onChange={(e) => onChangeSelectedRegionAngle(Number(e.target.value))}
                         className="mt-1.5 block w-full accent-[#1B1B1D]"
                       />
-                    </label>
-                  )}
-                  <div className="mt-2 flex flex-wrap items-center gap-4">
-                    <button
-                      type="button"
-                      disabled={!selectedRegion}
-                      onClick={onRemoveSelectedRegion}
-                      className="cursor-pointer text-sm text-[#a45142] underline underline-offset-4 hover:opacity-75 disabled:opacity-40"
-                    >
-                      Remove area
-                    </button>
-                    <button
-                      type="button"
-                      disabled={historyCount === 0}
-                      onClick={onUndoRegion}
-                      className="cursor-pointer text-sm text-ink underline underline-offset-4 hover:text-gold disabled:opacity-40"
-                    >
-                      Undo
-                    </button>
-                  </div>
-                </div>
+                </label>
               )}
-            </div>
+            </fieldset>}
 
             {/* Collapsible Advanced Shading */}
-            <details className="mt-5 border-t border-ink/12 pt-4">
+            {photoReady && <details className="mt-5 border-t border-ink/12 pt-4">
               <summary className="cursor-pointer text-sm font-medium uppercase tracking-[0.18em] text-slate hover:text-ink">
                 Advanced shading & brightness
               </summary>
@@ -632,7 +396,7 @@ export function StoreOwnerCms({
                 </div>
                 <input
                   type="range"
-                  min={30}
+                  min={draft.silhouette ? 8 : 30}
                   max={250}
                   value={draft.baseLuminance}
                   onChange={(e) => onChangeDraft({ baseLuminance: Number(e.target.value) })}
@@ -648,31 +412,56 @@ export function StoreOwnerCms({
                   <span>Keep very light background pixels unchanged</span>
                 </label>
               </div>
-            </details>
-
-            {designError && (
-              <div role="alert" className="mt-4 border border-[#ad4a38]/30 bg-[#fff5f3] px-3.5 py-2.5 text-sm text-[#ad4a38]">
-                {designError}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="mt-5 h-11 w-full cursor-pointer bg-ink text-sm font-medium uppercase tracking-[0.22em] text-ivory transition-colors hover:bg-gold hover:text-ink disabled:opacity-50"
-            >
-              {saving ? "Saving template…" : "Save design template"}
-            </button>
+            </details>}
+            {photoReady && !livePreview && <details className="mt-4 hidden border-t border-ink/10 pt-4 text-sm md:block">
+              <summary className="cursor-pointer font-medium">Keyboard shortcuts</summary>
+              <dl className="mt-2 grid grid-cols-[1fr_auto] gap-2 text-slate">
+                <dt>Manual paint / erase</dt><dd>B / E</dd>
+                <dt>Smaller / larger brush</dt><dd>[ / ]</dd>
+                <dt>Undo</dt><dd>Ctrl or ⌘ + Z</dd>
+                <dt>Redo</dt><dd>Ctrl or ⌘ + Shift + Z</dd>
+                <dt>Finish / cancel outline</dt><dd>Enter / Esc</dd>
+              </dl>
+            </details>}
             </fieldset>
           </form>
         )}
 
+        {section !== "templates" && (!editing || photoReady || section === "fabrics") && <form key={currentFabric.hex} className="mt-6 border-b border-ink/12 pb-5" onSubmit={(event) => {
+          event.preventDefault();
+          const input = event.currentTarget.elements.namedItem("owner-colour") as HTMLInputElement;
+          const value = input.value.trim();
+          const rgb = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i.exec(value);
+          let hex = value.replace(/^#/, "");
+          if (rgb && rgb.slice(1).every(channel => Number(channel) <= 255)) {
+            hex = rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, "0")).join("");
+          }
+          if (/^[\da-f]{3}$/i.test(hex)) hex = [...hex].map(digit => digit + digit).join("");
+          if (!/^[\da-f]{6}$/i.test(hex)) {
+            input.setCustomValidity("Use #000, #000000 or rgb(0, 0, 0).");
+            input.reportValidity();
+            return;
+          }
+          onChangeColour(`#${hex}`);
+        }}>
+          <fieldset disabled={saving} className="min-w-0">
+            <label htmlFor="owner-colour" className="text-base font-medium">Garment colour</label>
+            <p className="mt-1 text-sm text-slate">Apply a solid colour, or upload a fabric swatch for texture.</p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input type="color" aria-label="Choose garment colour" value={currentFabric.hex} onChange={event => onChangeColour(event.target.value)} className="h-11 w-12 cursor-pointer border border-ink/20 bg-white p-1" />
+              <input id="owner-colour" name="owner-colour" defaultValue={currentFabric.hex} placeholder="#000000 or rgb(0, 0, 0)" onInput={event => event.currentTarget.setCustomValidity("")} className="h-11 min-w-0 flex-1 border border-ink/20 px-3 text-base" />
+              <button type="submit" className="h-11 bg-ink px-4 text-sm text-white">Apply colour</button>
+            </div>
+            {editing && !draft?.silhouette && <button type="button" disabled={!photoReady || drawingOutline || brushActive} aria-pressed={livePreview} onClick={onToggleLivePreview} className="mt-3 min-h-11 text-sm underline underline-offset-4 disabled:opacity-40">{livePreview ? "Return to marking areas" : "Preview colour on design"}</button>}
+          </fieldset>
+        </form>}
+
         {/* ── SUB-TAB 2: FABRICS CATALOGUE & UPLOADER ── */}
-        {(section === "fabrics" || editing) && (
+        {section === "fabrics" && (
           <div className="cm-fade mt-6 border-t border-ink/12 pt-5">
             <form onSubmit={onSaveFabric} noValidate>
               <fieldset disabled={saving} className="min-w-0">
-              <h3 className={label}>{editing ? "Fabric for this design" : "Add a fabric"}</h3>
+              <h3 className={label}>Add a fabric</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate">Choose a photo of your fabric, enter its name and price, then select Save fabric. Use a clear, close-up photo so the weave or pattern is visible.</p>
               {editing && <p className="mt-2 text-sm text-slate">Upload a swatch to preview it on your design. Save the fabric and design separately as you work.</p>}
 

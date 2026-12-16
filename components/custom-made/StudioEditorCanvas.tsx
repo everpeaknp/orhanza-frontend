@@ -4,17 +4,20 @@
  * Interactive Suit Studio Template Editor Canvas (`Paint`, `Erase`, `Outline`, draggable polygon vertices, and live `Preview fabric`).
  * Direct TypeScript/React port of `renderEditor()` and pointer handlers from `Suit_Studio_Source/suit-studio/public/studio.js`.
  */
+import { ImagePlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Fabric, PieceKey } from "@/lib/custom-made";
+import type { Fabric, Gender, PieceKey } from "@/lib/custom-made";
 import {
-  DEFAULT_CUSTOM_SVG,
+  GARMENTS,
+  recordToGarmentTemplate,
   REGION_COLOURS,
   type GarmentRegion,
   type GarmentTemplate,
+  type ProductSilhouette,
   type RegionKind,
   type TailoringDetails,
 } from "@/lib/garments";
-import { GarmentCanvas, loadStudioImage, paintRegionAlpha, polyPath } from "./GarmentCanvas";
+import { GarmentCanvas, loadStudioImage, paintRegionAlpha, polyPath, prepareGarment } from "./GarmentCanvas";
 import {
   adjustBrushSample,
   analyzeGarmentSilhouette,
@@ -25,7 +28,7 @@ import {
   type SilhouetteAnalysis,
 } from "@/lib/silhouette-detect";
 
-export type EditorTool = "paint" | "erase" | "outline";
+export type EditorTool = "paint" | "erase" | "smart-paint" | "smart-erase" | "outline";
 
 export type SilhouetteInfo = {
   kind: DetectedGarmentKind;
@@ -44,6 +47,7 @@ export type DraftDesign = {
   baseLuminance: number;
   protectWhite: boolean;
   piece: PieceKey | "custom";
+  silhouette?: ProductSilhouette;
   detail?: string;
   regions: GarmentRegion[];
   revision?: number;
@@ -61,9 +65,11 @@ function cloneRegions(regions: GarmentRegion[]): GarmentRegion[] {
 }
 
 export function StudioEditorCanvas({
+  gender,
+  compare,
   draft,
   draftVersion,
-  tool,
+  tool: editorTool,
   brushSize,
   regionKind,
   regionNameInput,
@@ -74,7 +80,6 @@ export function StudioEditorCanvas({
   saving,
   fabric,
   details,
-  autoFitSilhouette = true,
   autoSelectTrigger = 0,
   onPushHistory,
   onCommitRegions,
@@ -87,6 +92,8 @@ export function StudioEditorCanvas({
   onToast,
   onTriggerUpload,
 }: {
+  gender: Gender;
+  compare: boolean;
   draft: DraftDesign;
   draftVersion: number;
   tool: EditorTool;
@@ -100,7 +107,6 @@ export function StudioEditorCanvas({
   saving: boolean;
   fabric: Fabric;
   details: TailoringDetails;
-  autoFitSilhouette?: boolean;
   autoSelectTrigger?: number;
   onPushHistory: () => void;
   onCommitRegions: (
@@ -118,6 +124,10 @@ export function StudioEditorCanvas({
   onTriggerUpload?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const source = GARMENTS.find(g => g.id === draft.silhouette?.sourceId);
+  const productMask = useRef<HTMLCanvasElement | null>(null);
+  const autoFitSilhouette = editorTool === "smart-paint" || editorTool === "smart-erase";
+  const tool = editorTool === "smart-paint" ? "paint" : editorTool === "smart-erase" ? "erase" : editorTool;
   const editorRef = useRef<HTMLDivElement>(null);
   const magnifierRef = useRef<HTMLDivElement>(null);
   const magnifierCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -128,6 +138,7 @@ export function StudioEditorCanvas({
   const [pan, setPan] = useState(false);
   const panStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const eraseTarget = useRef<{ id: string; boundary: Uint8Array } | null>(null);
+  useEffect(() => { setPan(false); }, [editorTool]);
   useEffect(() => {
     setZoom(1);
     setPan(false);
@@ -250,6 +261,12 @@ export function StudioEditorCanvas({
         const isSelected = r.id === activeId;
         const col = REGION_COLOURS[r.kind];
         paintRegionAlpha(layerCtx, r, w, h, col);
+        if (productMask.current) {
+          layerCtx.save();
+          layerCtx.globalCompositeOperation = "destination-in";
+          layerCtx.drawImage(productMask.current, 0, 0, w, h);
+          layerCtx.restore();
+        }
         bctx.save();
         bctx.globalAlpha = isSelected ? 0.36 : 0.17;
         bctx.drawImage(layerCanvas, 0, 0);
@@ -451,9 +468,22 @@ export function StudioEditorCanvas({
     setPhotoReady(false);
     onPhotoReadyChange(false);
 
-    loadStudioImage(draft.imageUrl)
-      .then((img) => {
+    productMask.current = null;
+    Promise.all([loadStudioImage(draft.imageUrl), source ? prepareGarment(source) : null])
+      .then(([img, product]) => {
         if (!alive) return;
+        // Product templates use a full-frame fabric region. Clip the highlight
+        // to the same cutout the customer sees, leaving the editable paths intact.
+        if (product) {
+          const mask = document.createElement("canvas");
+          mask.width = product.w;
+          mask.height = product.h;
+          const ctx = mask.getContext("2d")!;
+          const pixels = ctx.createImageData(product.w, product.h);
+          for (let i = 0; i < product.bgAlpha.length; i++) pixels.data[i * 4 + 3] = product.bgAlpha[i];
+          ctx.putImageData(pixels, 0, 0);
+          productMask.current = mask;
+        }
         const ratio = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
         const w = Math.max(1, Math.round(img.naturalWidth * ratio));
         const h = Math.max(1, Math.round(img.naturalHeight * ratio));
@@ -494,7 +524,7 @@ export function StudioEditorCanvas({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft.imageUrl]);
+  }, [draft.imageUrl, source]);
 
   // Reuse decoded pixels when the category changes. Terminate obsolete jobs so
   // an older photo/category can never overwrite the current detection.
@@ -659,7 +689,7 @@ export function StudioEditorCanvas({
   useEffect(() => {
     if (autoSelectTrigger === lastAutoSelectRef.current) return;
     lastAutoSelectRef.current = autoSelectTrigger;
-    if (saving || drawingOutline || livePreview || tool !== "paint" || regionKind !== "fabric" || brushStrokeRef.current || quickSelectRef.current) return;
+    if (saving || drawingOutline || livePreview || regionKind !== "fabric" || brushStrokeRef.current || quickSelectRef.current) return;
     const sil = silhouetteRef.current;
     if (!photoReady || !sil || sil.contours.length === 0) {
       onToast("Upload a garment photo with a clear background to auto-select.");
@@ -671,7 +701,7 @@ export function StudioEditorCanvas({
     }
     if (!applyMaskToTargetRegion(sil.fgMask, sil)) return;
     onToast(
-      `Auto-selected ${sil.detectedLabel.toLowerCase()} silhouette. Brush to refine or switch to Outline to adjust corners.`
+      `Selected ${sil.detectedLabel.toLowerCase()}. Use Manual paint or Manual erase to refine the edges.`
     );
   }, [applyMaskToTargetRegion, autoSelectTrigger, onToast, photoReady, saving, drawingOutline, livePreview, tool, regionKind]);
 
@@ -739,6 +769,7 @@ export function StudioEditorCanvas({
       });
 
       liveRegionsRef.current = cloned;
+      baseDirtyRef.current = true;
       brushStrokeRef.current = {
         regionId: target.id,
         strokeIndex: target.strokes.length - 1,
@@ -750,7 +781,7 @@ export function StudioEditorCanvas({
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (livePreview || !photoReady || saving || e.button > 0) return;
+    if (livePreview || !photoReady || saving || !e.isPrimary || e.button > 0) return;
     if (pan && zoom > 1 && viewport.current) {
       panStart.current = { x: e.clientX, y: e.clientY, left: viewport.current.scrollLeft, top: viewport.current.scrollTop };
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -773,6 +804,10 @@ export function StudioEditorCanvas({
       const sil = silhouetteRef.current;
       const useQuickSelect =
         autoFitSilhouette && (tool === "erase" || regionKind !== "exclude") && sil && sil.contours.length > 0;
+      if (autoFitSilhouette && !useQuickSelect) {
+        onToast("Smart selection is unavailable here. Choose a manual brush.");
+        return;
+      }
 
       eraseTarget.current = null;
       if (useQuickSelect && sil && tool === "erase") {
@@ -856,6 +891,7 @@ export function StudioEditorCanvas({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!e.isPrimary) return;
     if (panStart.current && viewport.current) {
       viewport.current.scrollLeft = panStart.current.left + panStart.current.x - e.clientX;
       viewport.current.scrollTop = panStart.current.top + panStart.current.y - e.clientY;
@@ -946,7 +982,8 @@ export function StudioEditorCanvas({
     queueRender();
   };
 
-  const finishInteraction = () => {
+  const finishInteraction = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!event.isPrimary) return;
     if (panStart.current) { panStart.current = null; return; }
     if (quickSelectRef.current) {
       // Pointer-up may arrive before the queued frame processes the final seeds.
@@ -969,7 +1006,7 @@ export function StudioEditorCanvas({
           const erasers = maskToFillStrokes(mask, sil.aw, sil.ah).map((stroke) => ({ ...stroke, erase: true }));
           const pointCount = [...strokes, ...erasers].reduce((sum, stroke) => sum + stroke.points.length, 0);
           if (strokes.length + erasers.length > 200 || pointCount > 12000) {
-            onToast("This area is too detailed. Turn off Auto-fit to erase with the brush.");
+            onToast("This area is too detailed for smart erase. Use Manual erase.");
           } else if (erasers.length) {
             onPushHistory();
             target.strokes = [...strokes, ...erasers];
@@ -1013,41 +1050,29 @@ export function StudioEditorCanvas({
   };
 
   const draftTemplate: GarmentTemplate = useMemo(
-    () => ({
+    () => recordToGarmentTemplate({
+      ...draft,
       id: `draft-${draft.id || "new"}`,
-      piece: draft.piece === "custom" ? "jacket" : draft.piece,
-      standalone: draft.piece === "custom",
+      revision: draftVersion,
       name: draft.name || "Draft design",
-      detail: draft.detail || "Draft preview",
-      image: draft.imageUrl,
-      w: draft.width || 1000,
-      h: draft.height || 1000,
-      repeat: 0.35,
-      cutoutWhiteBg: false,
-      baseLuminance: draft.baseLuminance,
-      protectWhite: draft.protectWhite,
-      silhouetteSvg: DEFAULT_CUSTOM_SVG,
-      regions: draft.regions,
-      cacheKey: `v${draftVersion}`,
     }),
     [draft, draftVersion]
   );
 
   if (!draft.imageUrl) {
     return (
-      <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
-        <div className="mb-3 text-4xl text-ink/30" aria-hidden>
-          ▧
-        </div>
-        <h3 className="text-[20px] font-light tracking-[-0.01em] text-ink">
-          Start with your garment photograph.
+      <div className="flex h-full w-full flex-col items-center justify-center border border-dashed border-ink/20 p-3 text-center">
+        <ImagePlus aria-hidden className="mb-3 hidden text-slate md:block" size={32} strokeWidth={1.3} />
+        <h3 className="text-lg font-medium text-ink">
+          {saving ? "Preparing photo…" : "Add a garment photo"}
         </h3>
         <p className="mt-2 max-w-sm text-[13px] leading-relaxed text-slate">
-          Upload a flat, evenly lit garment photograph in the design editor, or load the sample template to mark fabric areas.
+          Drop a JPG, PNG or WebP here, or choose a file.
         </p>
         {onTriggerUpload && (
           <button
             type="button"
+            disabled={saving}
             onClick={onTriggerUpload}
             className="mt-5 cursor-pointer border border-ink bg-ink px-5 py-2.5 text-[11px] font-medium uppercase tracking-[0.2em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
           >
@@ -1060,9 +1085,25 @@ export function StudioEditorCanvas({
 
   return (
     <div ref={editorRef} className="relative flex h-full w-full items-center justify-center overflow-hidden">
-      {livePreview && photoReady ? (
+      {livePreview && photoReady && compare && source ? (
+        <div className="grid h-full w-full grid-cols-2 gap-2 md:gap-4">
+          {[source, draftTemplate].map((template, i) => (
+            <figure key={template.id} className="flex min-h-0 min-w-0 flex-col">
+              <div className="flex min-h-0 flex-1 items-center justify-center">
+                <GarmentCanvas template={template} fabric={fabric} details={details} gender={gender}
+                  ariaLabel={`${i ? "Edited" : "Original"} silhouette of ${source.name}`}
+                  className="max-h-full max-w-full object-contain" />
+              </div>
+              <figcaption className="truncate py-2 text-center text-sm font-medium">
+                {i ? "Your design" : `${source.name} original`}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : livePreview && photoReady ? (
         <GarmentCanvas
           template={draftTemplate}
+          gender={gender}
           fabric={fabric}
           details={details}
           ariaLabel={`Live fabric preview of ${draft.name || "draft template"}`}
@@ -1081,6 +1122,7 @@ export function StudioEditorCanvas({
           onPointerMove={handlePointerMove}
           onPointerUp={finishInteraction}
           onPointerCancel={finishInteraction}
+          onLostPointerCapture={finishInteraction}
           onPointerLeave={handlePointerLeave}
           className={`h-full w-full min-h-0 min-w-0 touch-none object-contain ${
             photoReady ? "opacity-100" : "opacity-0"

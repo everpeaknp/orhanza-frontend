@@ -30,7 +30,9 @@ import {
 import type { FitRecommendation } from "@/lib/fit-advisor";
 import {
   DEFAULT_STYLES,
+  GARMENTS,
   getGarment,
+  newSilhouette,
   PIECE_ORDER,
   recordToGarmentTemplate,
   SUIT_STUDIO_SAMPLE,
@@ -89,11 +91,14 @@ async function studioApi<T = unknown>(path: string, options: RequestInit = {}): 
   return data as T;
 }
 
-async function listAllCatalogue<T>(type: "designs" | "fabrics"): Promise<T[]> {
+async function listAllCatalogue<T>(type: "designs" | "fabrics", customer = false): Promise<T[]> {
   const items: T[] = [];
   let cursor: string | null | undefined = undefined;
   do {
-    const qs: string = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    const params = new URLSearchParams();
+    if (cursor) params.set("cursor", cursor);
+    if (customer) params.set("scope", "customer");
+    const qs = params.size ? `?${params}` : "";
     const page: { items: T[]; cursor?: string | null } = await studioApi<{
       items: T[];
       cursor?: string | null;
@@ -177,9 +182,10 @@ async function ensureAssetUploaded(url: string): Promise<string> {
   return saved.url;
 }
 
-function hasVisibleMainFabricPixels(regions: GarmentRegion[]): boolean {
-  const w = 240;
-  const h = 240;
+function hasVisibleMainFabricPixels({ regions, width, height }: DraftDesign): boolean {
+  // Match the brush aspect ratio, including one-unit detail strokes.
+  const w = 1200;
+  const h = Math.max(1, Math.min(2400, Math.round(w * height / width)));
   const layer = document.createElement("canvas");
   layer.width = w;
   layer.height = h;
@@ -202,7 +208,7 @@ function hasVisibleMainFabricPixels(regions: GarmentRegion[]): boolean {
     mx.drawImage(layer, 0, 0);
   }
   const data = mx.getImageData(0, 0, w, h).data;
-  for (let k = 3; k < data.length; k += 16) {
+  for (let k = 3; k < data.length; k += 4) {
     if (data[k] > 140) return true;
   }
   return false;
@@ -287,7 +293,10 @@ export function CustomMade({
   const [drawingOutline, setDrawingOutline] = useState(false);
   const [outlinePoints, setOutlinePoints] = useState<[number, number][]>([]);
   const [livePreview, setLivePreview] = useState(false);
-  const [history, setHistory] = useState<GarmentRegion[][]>([]);
+  type Snapshot = { regions: GarmentRegion[]; selectedId: string | null; kind: RegionKind };
+  const [history, setHistory] = useState<Snapshot[]>([]);
+  const [redo, setRedo] = useState<Snapshot[]>([]);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [designError, setDesignError] = useState("");
 
   // Store Owner CMS Fabric Uploader state
@@ -301,6 +310,7 @@ export function CustomMade({
   const catalogueRequested = useRef(false);
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const discardResolverRef = useRef<((discard: boolean) => void) | null>(null);
+  const studioStage = useRef<HTMLDivElement>(null);
   const designFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback((message: string) => {
@@ -310,17 +320,19 @@ export function CustomMade({
   }, []);
 
   // Load saved catalogue from Next.js Suit Studio APIs
-  const refreshCatalogue = useCallback(async () => {
+  const refreshCatalogue = useCallback(async (customer = false) => {
     setCatalogueStatus("connecting");
     try {
       const [designSummaries, fabricSummaries] = await Promise.all([
-        listAllCatalogue<{ id: string }>("designs"),
-        listAllCatalogue<StudioFabricRecord>("fabrics"),
+        listAllCatalogue<{ id: string }>("designs", customer),
+        customer ? [] : listAllCatalogue<StudioFabricRecord>("fabrics"),
       ]);
       const fullDesigns = await Promise.all(
         designSummaries.map((d) => studioApi<StudioDesignRecord>(`/api/designs/${d.id}`))
       );
-      const templates = fullDesigns.map(recordToGarmentTemplate);
+      const templates = fullDesigns.map(recordToGarmentTemplate)
+        .filter(t => !customer || t.silhouette?.listed)
+        .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
       const customFabs = fabricSummaries.map(recordToFabric);
       setSavedDesigns(templates);
       setSavedFabrics(customFabs);
@@ -329,7 +341,7 @@ export function CustomMade({
       return { templates, customFabs };
     } catch (err: unknown) {
       setCatalogueStatus("error");
-      setCatalogueError(
+      if (!customer) setCatalogueError(
         err instanceof Error ? err.message : "Could not load your saved catalogue."
       );
       return null;
@@ -337,10 +349,10 @@ export function CustomMade({
   }, []);
 
   useEffect(() => {
-    if (mode !== "cms" || catalogueRequested.current) return;
+    if (catalogueRequested.current) return;
     catalogueRequested.current = true;
-    void refreshCatalogue();
-  }, [mode, refreshCatalogue]);
+    void refreshCatalogue(initialMode !== "cms");
+  }, [initialMode, refreshCatalogue]);
 
   // Combined fabric catalogue
   const allFabrics = useMemo(() => {
@@ -397,6 +409,13 @@ export function CustomMade({
   // Keep shareable URL in sync without navigation
   const mounted = useRef(false);
   useEffect(() => {
+    if (mode === "cms") {
+      const params = new URLSearchParams(window.location.search);
+      params.set("mode", "cms");
+      params.set("section", cmsSection);
+      window.history.replaceState(window.history.state, "", `?${params}`);
+      return;
+    }
     if (!mounted.current) {
       mounted.current = true;
       return;
@@ -407,25 +426,25 @@ export function CustomMade({
       "",
       `${window.location.pathname}?${config}`
     );
-  }, [config]);
+  }, [config, mode, cmsSection]);
 
   // Browser unload warning when CMS draft has unsaved changes
   useEffect(() => {
-    if (!editing || !dirty) return;
+    if (!editing || (!dirty && !outlinePoints.length)) return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [editing, dirty]);
+  }, [editing, dirty, outlinePoints.length]);
 
   const confirmLeaveDraft = useCallback(async (): Promise<boolean> => {
-    if (saving) {
-      showToast("Please wait for the current save to finish.");
+    if (saving || uploadingPhoto || brushActive) {
+      showToast("Finish the current edit before leaving.");
       return false;
     }
-    if (!editing || !dirty) {
+    if (!editing || (!dirty && !outlinePoints.length)) {
       setEditing(false);
       setDrawingOutline(false);
       setOutlinePoints([]);
@@ -446,7 +465,7 @@ export function CustomMade({
       setLivePreview(false);
     }
     return shouldDiscard;
-  }, [dirty, editing, saving, showToast]);
+  }, [brushActive, dirty, editing, outlinePoints.length, saving, showToast, uploadingPhoto]);
 
   const handleSwitchMode = useCallback(
     async (nextMode: WorkspaceMode) => {
@@ -522,23 +541,37 @@ export function CustomMade({
   }, []);
 
   // ── CMS DESIGN TEMPLATE EDITOR HANDLERS ──
+  const snapshot = useCallback((regions: GarmentRegion[]): Snapshot => ({
+    regions: cloneRegions(regions), selectedId: selectedRegionId, kind: regionKind,
+  }), [regionKind, selectedRegionId]);
+
   const pushHistory = useCallback(() => {
     if (!draft) return;
-    const snap = cloneRegions(draft.regions);
-    setHistory((prev) => [...prev.slice(-29), snap]);
-  }, [draft]);
+    const snap = snapshot(draft.regions);
+    setHistory(prev => [...prev.slice(-29), snap]);
+    setRedo([]);
+    setDesignError("");
+  }, [draft, snapshot]);
 
-  const undoStroke = useCallback(() => {
-    if (!draft || history.length === 0 || brushActive) return;
-    const previousRegions = history[history.length - 1];
-    setHistory((prev) => prev.slice(0, -1));
-    setDraft((prev) => (prev ? { ...prev, regions: previousRegions } : null));
-    setDraftVersion((v) => v + 1);
+  const restoreStroke = useCallback((forward: boolean) => {
+    const stack = forward ? redo : history;
+    const previous = stack.at(-1);
+    if (!draft || !previous || saving || brushActive || drawingOutline || livePreview) return;
+    const current = snapshot(draft.regions);
+    (forward ? setRedo : setHistory)(stack.slice(0, -1));
+    (forward ? setHistory : setRedo)(prev => [...prev, current]);
+    setDraft({ ...draft, regions: previous.regions });
+    setDraftVersion(v => v + 1);
+    setSelectedRegionId(previous.selectedId);
+    setRegionKind(previous.kind);
+    if ((!previous.selectedId && (tool === "erase" || tool === "smart-erase")) ||
+        (previous.kind === "exclude" && tool === "smart-paint")) setTool("paint");
     setDirty(true);
-    if (!previousRegions.some((r) => r.id === selectedRegionId)) {
-      setSelectedRegionId(null);
-    }
-  }, [brushActive, draft, history, selectedRegionId]);
+    setDesignError("");
+  }, [brushActive, draft, drawingOutline, history, livePreview, redo, saving, snapshot, tool]);
+
+  const undoStroke = useCallback(() => restoreStroke(false), [restoreStroke]);
+  const redoStroke = useCallback(() => restoreStroke(true), [restoreStroke]);
 
   const startNewDesign = useCallback(async () => {
     if (!(await confirmLeaveDraft())) return;
@@ -557,10 +590,13 @@ export function CustomMade({
     });
     setDraftVersion((v) => v + 1);
     setDirty(false);
+    setRegionKind("fabric");
     setSelectedRegionId(null);
     setDrawingOutline(false);
     setOutlinePoints([]);
     setHistory([]);
+    setRedo([]);
+    setRegionNameInput("");
     setTool("paint");
     setLivePreview(false);
     setDesignError("");
@@ -578,11 +614,13 @@ export function CustomMade({
               : (await prepareGarment(tmpl).then((p) => p.calibratedLuminance).catch(() => 130));
           nextDraft = {
             name: tmpl.id === SUIT_STUDIO_SAMPLE.id ? "My classic jacket" : `Custom ${tmpl.name}`,
+            silhouette: tmpl.standalone ? undefined : newSilhouette(tmpl.id),
+            detail: tmpl.detail,
             imageUrl: tmpl.image,
             width: tmpl.w,
             height: tmpl.h,
             baseLuminance: calibrated,
-            protectWhite: tmpl.protectWhite ?? Boolean(tmpl.cutoutWhiteBg),
+            protectWhite: tmpl.protectWhite ?? false,
             piece: tmpl.standalone ? "custom" : tmpl.piece,
             regions: cloneRegions(tmpl.regions),
           };
@@ -597,6 +635,7 @@ export function CustomMade({
             baseLuminance: latest.baseLuminance,
             protectWhite: latest.protectWhite,
             piece: latest.piece ?? "custom",
+            silhouette: latest.silhouette,
             detail: latest.detail,
             regions: cloneRegions(latest.regions),
             revision: latest.revision,
@@ -610,13 +649,14 @@ export function CustomMade({
         setDraftVersion((v) => v + 1);
         setDirty(Boolean(tmpl.builtin));
         setHistory([]);
+        setRedo([]);
+        setRegionNameInput("");
         setDrawingOutline(false);
         setOutlinePoints([]);
         setTool("paint");
         setRegionKind("fabric");
-        setRegionNameInput("");
         setSelectedRegionId(nextDraft.regions.find((r) => r.kind === "fabric")?.id ?? null);
-        setLivePreview(false);
+        setLivePreview(!!nextDraft.silhouette);
         setDesignError("");
       } catch (err: unknown) {
         showToast(err instanceof Error ? err.message : "Could not open template.");
@@ -626,7 +666,7 @@ export function CustomMade({
   );
 
   const handleUseSampleTemplate = useCallback(async () => {
-    if (dirty && !(await confirmLeaveDraft())) return;
+    if (draft?.imageUrl) return;
     const sampleRegions = cloneRegions(SUIT_STUDIO_SAMPLE.regions);
     setEditing(true);
     setDraft((prev) => ({
@@ -642,6 +682,8 @@ export function CustomMade({
     setDraftVersion((v) => v + 1);
     setDirty(true);
     setHistory([]);
+    setRedo([]);
+    setRegionNameInput("");
     setDrawingOutline(false);
     setOutlinePoints([]);
     setTool("paint");
@@ -649,18 +691,20 @@ export function CustomMade({
     setRegionKind("fabric");
     setSelectedRegionId(sampleRegions.find((r) => r.kind === "fabric")?.id ?? null);
     setDesignError("");
-    showToast("Sample loaded. Paint to add fabric, or use Erase to tidy the selected area.");
-  }, [confirmLeaveDraft, dirty, showToast]);
+  }, [draft?.imageUrl]);
 
   const handleUploadDesignPhoto = useCallback(
     async (file: File) => {
+      if (!draft || draft.silhouette || uploadingPhoto || saving || brushActive || drawingOutline) return;
+      if (draft.regions.length && !window.confirm("Replace the photo and clear all marked areas? The saved design stays unchanged until you save.")) return;
+      setUploadingPhoto(true);
       try {
         const processed = await processUploadedImage(file);
-        if (draft && draft.regions.length > 0) pushHistory();
         setDraft((prev) =>
           prev
             ? {
                 ...prev,
+                name: prev.name.trim() ? prev.name : file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 90),
                 imageUrl: processed.imageUrl,
                 width: processed.width,
                 height: processed.height,
@@ -675,15 +719,19 @@ export function CustomMade({
         setDrawingOutline(false);
         setOutlinePoints([]);
         setHistory([]);
+        setRedo([]);
+        setRegionNameInput("");
         setTool("paint");
         setLivePreview(false);
         setRegionKind("fabric");
         setDesignError("");
       } catch (err: unknown) {
         setDesignError(err instanceof Error ? err.message : "Could not process that photograph.");
+      } finally {
+        setUploadingPhoto(false);
       }
     },
-    [draft, pushHistory]
+    [brushActive, draft, drawingOutline, saving, uploadingPhoto]
   );
 
   const handleCommitRegions = useCallback(
@@ -691,6 +739,8 @@ export function CustomMade({
       setDraft((prev) => (prev ? { ...prev, regions: cloneRegions(nextRegions) } : null));
       setDraftVersion((v) => v + 1);
       setSelectedRegionId(nextSelectedId);
+      const selected = nextRegions.find(r => r.id === nextSelectedId);
+      if (selected) setRegionKind(selected.kind);
       if (clearRegionName) setRegionNameInput("");
       setDirty(true);
     },
@@ -704,9 +754,18 @@ export function CustomMade({
         showToast("Finish or cancel the current outline first.");
         return;
       }
+      if (nextTool === "erase" && !selectedRegionId) {
+        const area = draft?.regions.find(r => r.kind === regionKind);
+        if (!area) {
+          showToast("Select a marked area before erasing.");
+          return;
+        }
+        setSelectedRegionId(area.id);
+        setRegionKind(area.kind);
+      }
       setTool(nextTool);
     },
-    [brushActive, drawingOutline, showToast]
+    [brushActive, draft, drawingOutline, regionKind, selectedRegionId, showToast]
   );
 
   const handleStartOutline = useCallback(() => {
@@ -779,7 +838,7 @@ export function CustomMade({
   const handleSaveDesign = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      if (!draft || saving) return;
+      if (!draft || saving || uploadingPhoto) return;
       setDesignError("");
 
       try {
@@ -791,13 +850,12 @@ export function CustomMade({
         if (!draft.regions.some((r) => r.kind === "fabric")) {
           throw new Error("Paint at least one Main fabric area before saving.");
         }
-        if (!hasVisibleMainFabricPixels(draft.regions)) {
+        if (!hasVisibleMainFabricPixels(draft)) {
           throw new Error("Paint a main fabric area before saving; the current fabric selection is empty.");
         }
 
         setSaving(true);
-        setCatalogueStatus("connecting");
-        const uploadedUrl = await ensureAssetUploaded(draft.imageUrl);
+        const uploadedUrl = draft.silhouette ? draft.imageUrl : await ensureAssetUploaded(draft.imageUrl);
         const payload = {
           name: trimmedName,
           imageUrl: uploadedUrl,
@@ -806,6 +864,8 @@ export function CustomMade({
           baseLuminance: draft.baseLuminance,
           protectWhite: draft.protectWhite,
           piece: draft.piece,
+          silhouette: draft.silhouette,
+          detail: draft.detail,
           regions: draft.regions,
           expectedRevision: draft.revision,
         };
@@ -820,21 +880,19 @@ export function CustomMade({
         );
 
         invalidateGarmentCache(savedRecord.id);
-        const refreshed = await refreshCatalogue();
-        const savedTmpl =
-          refreshed?.templates.find((t) => t.id === savedRecord.id) ??
-          recordToGarmentTemplate(savedRecord);
-
+        const savedTmpl = recordToGarmentTemplate(savedRecord);
+        setSavedDesigns(prev => [savedTmpl, ...prev.filter(t => t.id !== savedRecord.id)]);
         setDirty(false);
         setDraft((current) => current ? {
           ...current,
           id: savedRecord.id,
+          name: savedRecord.name,
           imageUrl: uploadedUrl,
           revision: savedRecord.revision,
         } : null);
         setDrawingOutline(false);
         setOutlinePoints([]);
-        setLivePreview(false);
+        setLivePreview(!!savedTmpl.silhouette);
 
         if (savedTmpl.standalone) {
           setStandaloneDesign(savedTmpl);
@@ -845,15 +903,16 @@ export function CustomMade({
           setView(savedTmpl.piece);
         }
 
-        showToast("Design saved. It is now selectable in Customer preview.");
+        showToast(savedTmpl.silhouette
+          ? savedTmpl.silhouette.listed ? "Saved and listed in Custom Made." : "Saved to Designs in the studio."
+          : "Design saved. You can select it in Customer preview.");
       } catch (err: unknown) {
-        setDesignError(err instanceof Error ? err.message : "Could not save design template.");
-        setCatalogueStatus("error");
+        setDesignError(err instanceof Error ? err.message : "Could not save the design.");
       } finally {
         setSaving(false);
       }
     },
-    [brushActive, draft, drawingOutline, refreshCatalogue, saving, showToast]
+    [brushActive, draft, drawingOutline, saving, showToast, uploadingPhoto]
   );
 
   const handlePreviewTemplateFromCms = useCallback(
@@ -867,33 +926,25 @@ export function CustomMade({
         setPieces((prev) => ({ ...prev, [tmpl.piece]: true }));
         setView(tmpl.piece);
       }
-      showToast(`Previewing ${tmpl.name}.`);
+      studioStage.current?.scrollIntoView({ block: "nearest" });
     },
-    [confirmLeaveDraft, showToast]
+    [confirmLeaveDraft]
   );
 
   const handleDeleteDesign = useCallback(
     async (tmpl: GarmentTemplate) => {
       if (tmpl.builtin) return;
-      try {
-        await studioApi(`/api/designs/${tmpl.id}`, { method: "DELETE" });
-        invalidateGarmentCache(tmpl.id);
-        if (standaloneDesign.id === tmpl.id) {
-          setStandaloneDesign(SUIT_STUDIO_SAMPLE);
-        }
-        setStyles((prev) => ({
-          jacket: prev.jacket === tmpl.id ? DEFAULT_STYLES.jacket : prev.jacket,
-          trousers: prev.trousers === tmpl.id ? DEFAULT_STYLES.trousers : prev.trousers,
-          waistcoat: prev.waistcoat === tmpl.id ? DEFAULT_STYLES.waistcoat : prev.waistcoat,
-          shirt: prev.shirt === tmpl.id ? DEFAULT_STYLES.shirt : prev.shirt,
-        }));
-        await refreshCatalogue();
-        showToast(`Deleted "${tmpl.name}".`);
-      } catch (err: unknown) {
-        showToast(err instanceof Error ? err.message : "Could not delete design.");
-      }
+      await studioApi(`/api/designs/${tmpl.id}`, {
+        method: "DELETE",
+        headers: { "If-Match": `"${tmpl.revision}"` },
+      });
+      invalidateGarmentCache(tmpl.id);
+      setSavedDesigns(prev => prev.filter(t => t.id !== tmpl.id));
+      setStandaloneDesign(prev => prev.id === tmpl.id ? SUIT_STUDIO_SAMPLE : prev);
+      setStyles(prev => mapPieces(key => prev[key] === tmpl.id ? DEFAULT_STYLES[key] : prev[key]));
+      showToast(`Deleted “${tmpl.name}”.`);
     },
-    [refreshCatalogue, showToast, standaloneDesign.id]
+    [showToast]
   );
 
   // ── CMS FABRIC SWATCH UPLOADER HANDLERS ──
@@ -1025,15 +1076,21 @@ export function CustomMade({
 
   // Keyboard shortcuts for CMS editor (Ctrl/Cmd+Z undo, Enter finish outline, Escape cancel outline, Backspace undo point)
   useEffect(() => {
-    if (!editing || livePreview || saving) return;
+    if (!editing || livePreview || saving || uploadingPhoto || brushActive || discardDialogOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName ?? "";
-      if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+      if (/INPUT|TEXTAREA|SELECT/.test(tag) && !(e.target instanceof HTMLInputElement && e.target.type === "range")) return;
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !drawingOutline) {
+      const key = e.key.toLowerCase();
+      if (!drawingOutline && (e.ctrlKey || e.metaKey) && (key === "z" || key === "y")) {
         e.preventDefault();
-        undoStroke();
+        if (key === "y" || e.shiftKey) redoStroke();
+        else undoStroke();
         return;
+      }
+      if (!drawingOutline && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (key === "b" || key === "e") handleChangeTool(key === "b" ? "paint" : "erase");
+        if (key === "[" || key === "]") setBrushSize(size => Math.max(1, Math.min(160, size + (key === "[" ? -4 : 4))));
       }
       if (e.key === "Enter" && drawingOutline) {
         e.preventDefault();
@@ -1056,7 +1113,7 @@ export function CustomMade({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drawingOutline, editing, handleFinishOutline, livePreview, saving, undoStroke]);
+  }, [brushActive, discardDialogOpen, drawingOutline, editing, handleChangeTool, handleFinishOutline, livePreview, redoStroke, saving, undoStroke, uploadingPhoto]);
 
   // Fit Advisor integration
   const recommendation = (appliedProfileKey === fitKey ? appliedProfile : null) ?? fitProfiles[fitKey] ?? null;
@@ -1076,12 +1133,21 @@ export function CustomMade({
     setAppliedProfileKey(null);
   }, []);
 
-  const activeTemplateId =
-    view === "design" ? standaloneDesign.id : styles[currentPiece];
+  const currentTemplate = view === "ensemble" || view === "ghost"
+    ? savedDesigns[0] ?? SUIT_STUDIO_SAMPLE
+    : view === "design" ? standaloneDesign : getGarment(currentPiece, styles[currentPiece], savedDesigns);
+  const cmsTemplate = cmsSection === "templates" && !GARMENTS.includes(currentTemplate)
+    ? getGarment("jacket") : currentTemplate;
+  useEffect(() => {
+    if (mode === "cms" && (editing || draft?.imageUrl) && window.matchMedia("(max-width: 767px)").matches) {
+      studioStage.current?.scrollIntoView({ block: "start" });
+    }
+  }, [editing, draft?.imageUrl, mode]);
 
   return (
     <section
       data-custom-made
+      data-owner-studio={mode === "cms" ? "" : undefined}
       aria-label="Custom made suit configurator and Suit Studio atelier"
       aria-busy={!ready}
       className="relative flex flex-col bg-white pt-14 md:h-dvh"
@@ -1090,10 +1156,10 @@ export function CustomMade({
       <div className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 bg-white px-5 py-4 md:px-10 md:py-5">
         <div className="flex flex-col gap-1">
           <h2 className="text-[clamp(1.5rem,2.6vw,2.25rem)] leading-tight text-ink">
-            Custom made
+            {mode === "cms" ? "Design studio" : "Custom made"}
           </h2>
           <span className="hidden text-[10px] uppercase tracking-[0.2em] text-slate sm:inline">
-            Your cloth. Your silhouette. Your signature.
+            {mode === "cms" ? "Designs and fabrics" : "Your cloth. Your silhouette. Your signature."}
           </span>
         </div>
 
@@ -1172,8 +1238,16 @@ export function CustomMade({
         ? "md:grid-cols-[minmax(0,1fr)_minmax(350px,42%)] xl:grid-cols-[minmax(0,1fr)_minmax(480px,38%)]"
         : "md:grid-cols-[minmax(0,1fr)_330px] lg:grid-cols-[minmax(0,1fr)_355px] xl:grid-cols-[minmax(0,1fr)_375px]"}`}>
         <div
-          className={`z-10 md:relative md:top-0 md:h-full md:min-h-0 ${
-            mode === "cms" ? (editing ? "relative h-[85svh] min-h-[32rem]" : "relative h-[30svh]")
+          ref={studioStage}
+          onDragOver={editing ? event => event.preventDefault() : undefined}
+          onDrop={editing ? event => {
+            event.preventDefault();
+            const file = event.dataTransfer.files[0];
+            if (file) void handleUploadDesignPhoto(file);
+          } : undefined}
+          className={`z-10 scroll-mt-14 md:relative md:top-0 md:h-full md:min-h-0 ${
+            mode === "cms" ? (editing && draft?.silhouette && livePreview ? "sticky top-14 h-[36svh] min-h-56"
+              : editing && draft?.imageUrl ? "relative h-[78svh] min-h-[30rem]" : "relative h-[32svh] min-h-56")
               : view === "ghost" ? "sticky top-14 h-[48svh] min-h-80" : "sticky top-14 h-[48svh]"
           }`}
         >
@@ -1186,18 +1260,21 @@ export function CustomMade({
               setTarget(piece);
               setActiveStep(1);
             }}
-            onPreviewColour={handlePickSolidColour}
+            onStartOutline={handleStartOutline}
+            canRedo={redo.length > 0}
+            onRedoStroke={redoStroke}
             fabric={fabric}
             pieces={pieces}
             styles={styles}
             details={details}
-            view={view}
+            view={mode === "cms" ? "design" : view}
+            cataloguePreview={mode === "cms"}
             onView={focusView}
             onTogglePiece={togglePiece}
             onSelectStyle={selectStyle}
             reduce={reduce}
             savedDesigns={savedDesigns}
-            standaloneDesign={standaloneDesign}
+            standaloneDesign={mode === "cms" ? cmsTemplate : standaloneDesign}
             editing={mode === "cms" && editing}
             draft={draft}
             draftVersion={draftVersion}
@@ -1226,7 +1303,7 @@ export function CustomMade({
               setDrawingOutline(false);
               setOutlinePoints([]);
             }}
-            saving={saving}
+            saving={saving || uploadingPhoto}
             brushActive={brushActive}
             onBrushActiveChange={setBrushActive}
             photoReady={photoReady}
@@ -1290,6 +1367,8 @@ export function CustomMade({
           />
         ) : (
           <StoreOwnerCms
+            gender={gender}
+            onGender={setGender}
             currentFabric={fabric}
             onChangeColour={handlePickSolidColour}
             livePreview={livePreview}
@@ -1299,26 +1378,27 @@ export function CustomMade({
             editing={editing}
             draft={draft}
             dirty={dirty}
-            saving={saving}
+            saving={saving || uploadingPhoto}
             photoReady={photoReady}
             brushActive={brushActive}
-            tool={tool}
             drawingOutline={drawingOutline}
-            historyCount={history.length}
             regionKind={regionKind}
             regionNameInput={regionNameInput}
             selectedRegionId={selectedRegionId}
             designError={designError}
+            uploadingPhoto={uploadingPhoto}
             savedDesigns={savedDesigns}
-            activeTemplateId={activeTemplateId}
+            activeTemplateId={cmsTemplate.id}
             onAddDesign={() => void startNewDesign()}
             onEditDesign={(t) => void openEditDesign(t)}
             onPreviewDesign={(t) => void handlePreviewTemplateFromCms(t)}
-            onDeleteDesign={(t) => void handleDeleteDesign(t)}
+            onDeleteDesign={handleDeleteDesign}
             onBackToDesigns={() => void confirmLeaveDraft()}
             onChangeDraft={(patch) => {
+              setDesignError("");
               setDraft((prev) => (prev ? { ...prev, ...patch } : null));
-              setDraftVersion((v) => v + 1);
+              // Fit is applied during rendering. Reuse the prepared photo and masks while dragging.
+              if (!patch.silhouette) setDraftVersion((v) => v + 1);
               setDirty(true);
             }}
             onUploadDesignPhoto={(f) => void handleUploadDesignPhoto(f)}
@@ -1326,11 +1406,11 @@ export function CustomMade({
             onRegionKindChange={(k) => {
               if (drawingOutline || brushActive) return;
               setRegionKind(k);
+              if ((tool === "smart-paint" && k === "exclude") || tool === "erase" || tool === "smart-erase") setTool("paint");
               setSelectedRegionId(draft?.regions.find((r) => r.kind === k)?.id ?? null);
               setRegionNameInput("");
             }}
             onRegionNameInputChange={setRegionNameInput}
-            onStartOutline={handleStartOutline}
             onStartSeparateArea={() => {
               if (brushActive) return;
               setSelectedRegionId(null);
@@ -1344,10 +1424,14 @@ export function CustomMade({
               }
               setSelectedRegionId(id);
               const reg = draft?.regions.find((r) => r.id === id);
-              if (reg) setRegionKind(reg.kind);
+              if (reg) {
+                setRegionKind(reg.kind);
+                if (tool === "smart-paint" && reg.kind === "exclude") setTool("paint");
+              }
             }}
             onChangeSelectedRegionAngle={(angle) => {
               if (!selectedRegionId) return;
+              setRedo([]);
               setDraft((prev) =>
                 prev
                   ? {
@@ -1374,9 +1458,9 @@ export function CustomMade({
               );
               setDraftVersion((v) => v + 1);
               setSelectedRegionId(null);
+              setTool("paint");
               setDirty(true);
             }}
-            onUndoRegion={undoStroke}
             onAutoCalibrate={() => void handleAutoCalibrate()}
             onSaveDesign={(e) => void handleSaveDesign(e)}
             designFileInputRef={designFileInputRef}
@@ -1468,7 +1552,7 @@ export function CustomMade({
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 left-1/2 z-[85] max-w-[90vw] -translate-x-1/2 border border-ivory/15 bg-ink px-5 py-3 text-center text-[12px] tracking-[0.02em] text-ivory shadow-lg"
+          className={`pointer-events-none fixed left-1/2 z-[85] w-max max-w-[90vw] -translate-x-1/2 border border-ivory/15 bg-ink px-5 py-3 text-center text-[12px] tracking-[0.02em] text-ivory shadow-lg ${mode === "cms" ? "top-2" : "bottom-6"}`}
         >
           {toastMsg}
         </div>

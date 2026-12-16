@@ -73,7 +73,7 @@ async function prepareLayer(input: LayerInput) {
   let left = w, right = 0, top = h, bottom = 0;
   for (let i = 0; i < w * h; i++) {
     const a = i * 4 + 3;
-    if (!template.builtin) {
+    if (!template.builtin && !template.silhouette) {
       frame.data[a] = Math.min(frame.data[a], Math.max(prep.clothAlpha[i], prep.buttonAlpha[i]));
     }
     if (frame.data[a] < 128) continue;
@@ -90,7 +90,7 @@ async function prepareLayer(input: LayerInput) {
   photo.height = h;
   const pen = photo.getContext("2d")!;
   pen.putImageData(frame, 0, 0);
-  const cut = template.builtin && openings[template.id];
+  const cut = openings[template.silhouette?.sourceId ?? template.id];
   if (cut) {
     pen.scale(w / 400, h / 400);
     pen.globalCompositeOperation = "destination-out";
@@ -106,7 +106,7 @@ type Layer = Awaited<ReturnType<typeof prepareLayer>>;
 function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, trouserTop: number) {
   const { template, pieces, photo, left, top, width, height } = layer;
   const key = template.piece;
-  const fitted = layer.gender === "women" && !layer.original && template.builtin;
+  const fitted = layer.gender === "women" && !layer.original && (template.builtin || template.silhouette);
   // Fit the inner layers inside the closed jacket and tuck the shirt into the waistband.
   const box = key === "waistcoat" && pieces.jacket
     ? { top: 30, width: 180, height: 290 }
@@ -137,7 +137,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
     .map((key) => getGarment(key, styles[key], savedDesigns)), [pieces, styles, savedDesigns]);
 
   const legsOnly = pieces.trousers && templates.length === 1;
-  const fittedTrousers = gender === "women" && !original && templates.some(t => t.piece === "trousers" && t.builtin);
+  const fittedTrousers = gender === "women" && !original && templates.some(t => t.piece === "trousers" && (t.builtin || t.silhouette));
   const trouserTop = (fittedTrousers ? womensPlacement : placement).trousers.top;
   const start = legsOnly ? trouserTop - 16 : 0;
   const height = (pieces.trousers ? 1000 : pieces.jacket || pieces.shirt ? 500 : 420) - start;

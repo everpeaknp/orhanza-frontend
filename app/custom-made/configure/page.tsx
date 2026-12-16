@@ -17,6 +17,7 @@ type SearchParams = ChoiceParams & {
   waistcoat?: string;
   shirt?: string;
   mode?: string;
+  section?: string;
 };
 
 export default async function ConfigureSuitPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -32,6 +33,7 @@ export default async function ConfigureSuitPage({ searchParams }: { searchParams
         initialGender={parseGender(sp.gender)}
         initialStyles={parseStyles(sp)}
         initialMode={initialMode}
+        initialCmsSection={sp.section === "templates" || sp.section === "fabrics" ? sp.section : "designs"}
       />
     </>
   );

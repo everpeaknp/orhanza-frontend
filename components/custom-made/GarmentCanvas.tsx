@@ -405,7 +405,7 @@ export function prepareGarment(template: GarmentTemplate): Promise<PreparedGarme
         shadeMult,
         ridgeSheen,
         foldShiftX,
-        calibratedLuminance: Math.max(30, Math.min(250, autoLum)),
+        calibratedLuminance: Math.max(template.builtin ? 8 : 30, Math.min(250, autoLum)),
       };
     });
     garmentCache.set(key, cached);
@@ -637,7 +637,7 @@ export function renderScaledComposite(
   const mirrorShirt = template.piece === "shirt" && fabric.kind === "photo";
   const whiteShirt = template.piece === "shirt" && fabric.slug === WHITE_COTTON.slug;
   const inset = tex ? 0.5 / tex.levels[Math.min(tex.levels.length - 1, Math.ceil(lod))].w : 0;
-  const buttonLuminance = template.piece === "shirt" && template.builtin ? 190 : template.cutoutWhiteBg ? 52 : 85;
+  const buttonLuminance = template.piece === "shirt" && (template.builtin || template.silhouette) ? 190 : template.cutoutWhiteBg ? 52 : 85;
 
   const baseRad = (details.patternAngle * Math.PI) / 180;
   const baseCos = Math.cos(baseRad);

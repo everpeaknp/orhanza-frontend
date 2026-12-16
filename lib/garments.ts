@@ -11,6 +11,19 @@ import type { StudioDesignRecord } from "./suit-studio-server";
 
 export type RegionKind = "fabric" | "lapel" | "button" | "exclude";
 
+// The four width adjustments follow the landmarks for the source garment.
+export type Widths = [number, number, number, number];
+export type ProductSilhouette = {
+  sourceId: string;
+  men: Widths;
+  women: Widths;
+  listed: boolean;
+};
+
+export function newSilhouette(sourceId: string): ProductSilhouette {
+  return { sourceId, men: [0, 0, 0, 0], women: [0, 0, 0, 0], listed: false };
+}
+
 export type Stroke = {
   points: [number, number][];
   width: number;
@@ -29,6 +42,7 @@ export type GarmentRegion = {
 export type GarmentTemplate = {
   id: string;
   piece: PieceKey;
+  silhouette?: ProductSilhouette;
   /** Whether this template is a standalone custom design (vs an ensemble slot). */
   standalone?: boolean;
   name: string;
@@ -639,13 +653,14 @@ const PIECE_SVGS: Record<PieceKey, string> = {
   waistcoat: "M15 8 10 11l2 15-1 21 9 6 4-6 4 6 9-6-1-21 2-15-5-3-9 20Z",
 };
 
-/** Converts a saved Suit Studio API design record into a renderable `GarmentTemplate`. */
-export function recordToGarmentTemplate(record: StudioDesignRecord): GarmentTemplate {
+/** Drafts and saved styles share the original product's masking and fabric settings. */
+export function recordToGarmentTemplate(record: Omit<StudioDesignRecord, "updatedAt"> & { updatedAt?: string }): GarmentTemplate {
   const piece: PieceKey =
     record.piece === "trousers" || record.piece === "waistcoat" || record.piece === "jacket" || record.piece === "shirt"
       ? record.piece
       : "jacket";
   const standalone = !record.piece || record.piece === "custom";
+  const source = GARMENTS.find(g => g.id === record.silhouette?.sourceId && g.piece === piece);
   return {
     id: record.id,
     piece,
@@ -655,11 +670,14 @@ export function recordToGarmentTemplate(record: StudioDesignRecord): GarmentTemp
     image: record.imageUrl,
     w: record.width,
     h: record.height,
-    repeat: 0.35,
-    cutoutWhiteBg: false,
+    silhouette: source ? record.silhouette : undefined,
+    repeat: source?.repeat ?? 0.35,
+    cutoutWhiteBg: source?.cutoutWhiteBg ?? false,
+    lumCut: source?.lumCut,
+    smoothShade: source?.smoothShade,
     baseLuminance: record.baseLuminance,
     protectWhite: record.protectWhite,
-    silhouetteSvg: PIECE_SVGS[piece],
+    silhouetteSvg: source?.silhouetteSvg ?? PIECE_SVGS[piece],
     regions: record.regions,
     builtin: false,
     revision: record.revision,

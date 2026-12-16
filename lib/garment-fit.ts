@@ -40,9 +40,19 @@ function intakeAt(profile: Profile, y: number) {
 
 // Inverse sampling keeps all masks, folds and fastenings together while the
 // fabric is rendered in screen coordinates, so checks and stripes stay straight.
-export function garmentFit(template: Pick<GarmentTemplate, "id" | "piece" | "builtin">, gender: Gender) {
-  const { id, piece } = template;
-  if (gender !== "women" || !template.builtin || !Object.hasOwn(centers, id)) return null;
+export function garmentFit(template: Pick<GarmentTemplate, "id" | "piece" | "builtin" | "silhouette">, gender: Gender) {
+  const { piece, silhouette } = template;
+  const id = silhouette?.sourceId ?? template.id;
+  const widths = silhouette?.[gender];
+  const fitted = gender === "women";
+  if ((!template.builtin && !silhouette) || !Object.hasOwn(centers, id) || (!fitted && !widths?.some(Boolean))) return null;
+  // Trousers have an extra point at the thigh between the hip and knee controls.
+  const adjustments = piece === "trousers" && widths
+    ? [widths[0], widths[1], widths[1] * 0.7 + widths[2] * 0.3, widths[2], widths[3]]
+    : widths;
+  const profile: Profile = profiles[piece].map(([height, base], index) =>
+    [height, (fitted ? base : 0) - (adjustments?.[index] ?? 0)]
+  );
   const center = centers[id];
   const hasSleeves = piece === "jacket" || piece === "shirt";
   const arm = piece === "shirt" ? 125 : id === "milano" ? 93 : 104;
@@ -50,8 +60,10 @@ export function garmentFit(template: Pick<GarmentTemplate, "id" | "piece" | "bui
 
   return (normalizedY: number) => {
     const y = normalizedY * 400;
-    const intake = intakeAt(profiles[piece], y);
-    const armIntake = hasSleeves ? intakeAt(sleeve, y) : 0;
+    const intake = intakeAt(profile, y);
+    // Carry shoulder changes onto the sleeve, tapering off towards the cuff.
+    const shoulder = (widths?.[0] ?? 0) * (1 - ease((y - 65) / 145));
+    const armIntake = (hasSleeves && fitted ? intakeAt(sleeve, y) : 0) - shoulder;
     return (normalizedX: number) => {
       const x = normalizedX * 400 - center;
       const distance = Math.abs(x);

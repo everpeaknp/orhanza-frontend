@@ -34,7 +34,7 @@ export default async function CustomMadePage({ searchParams }: { searchParams: P
         initialGender={parseGender(sp.gender)}
         initialStyles={parseStyles(sp)}
         initialMode={initialMode}
-        initialCmsSection={sp.section === "fabrics" ? "fabrics" : "designs"}
+        initialCmsSection={sp.section === "templates" || sp.section === "fabrics" ? sp.section : "designs"}
       />
     </>
   );

@@ -1,5 +1,6 @@
 import type { BucketLike } from "./local-bucket.ts";
 import { getDefaultStudioBucket } from "./local-bucket.ts";
+import { GARMENTS, type ProductSilhouette, type Widths } from "./garments.ts";
 
 const JSON_HEADERS: Record<string, string> = {
   "content-type": "application/json; charset=utf-8",
@@ -87,6 +88,7 @@ export type StudioDesignRecord = {
   baseLuminance: number;
   protectWhite: boolean;
   piece?: "jacket" | "trousers" | "waistcoat" | "shirt" | "custom";
+  silhouette?: ProductSilhouette;
   detail?: string;
   regions: StudioRegionRecord[];
   revision: number;
@@ -188,10 +190,26 @@ function assetURL(value: unknown): string {
   return value;
 }
 
+function validateSilhouette(data: Record<string, unknown>): ProductSilhouette {
+  const raw = data.silhouette as Partial<ProductSilhouette>;
+  const source = GARMENTS.find(g => g.id === raw?.sourceId && g.piece === data.piece);
+  if (!source || source.image !== data.imageUrl || source.w !== data.width || source.h !== data.height) {
+    fail("The silhouette must match the original product and photo.");
+  }
+  function widths(values: unknown): Widths {
+    if (!Array.isArray(values) || values.length !== 4 || values.some(v => !Number.isInteger(v) || Math.abs(v) > 10)) {
+      fail("Choose four width adjustments between -10 and 10.");
+    }
+    return values as Widths;
+  }
+  return { sourceId: source.id, men: widths(raw.men), women: widths(raw.women), listed: raw.listed === true };
+}
+
 function validateRecord(data: Record<string, unknown>, type: "designs" | "fabrics") {
+  const silhouette = type === "designs" && data?.silhouette !== undefined ? validateSilhouette(data) : undefined;
   const base = {
     name: text(data?.name, type === "designs" ? "Design name" : "Fabric name"),
-    imageUrl: assetURL(data?.imageUrl),
+    imageUrl: silhouette ? String(data.imageUrl) : assetURL(data?.imageUrl),
   };
 
   if (type === "designs") {
@@ -217,8 +235,9 @@ function validateRecord(data: Record<string, unknown>, type: "designs" | "fabric
       fail("Mark at least one main fabric region.");
     }
     const baseLuminance = Number(data.baseLuminance);
-    if (!Number.isFinite(baseLuminance) || baseLuminance < 30 || baseLuminance > 250) {
-      fail("The photograph brightness must be between 30 and 250.");
+    const minBrightness = silhouette ? 8 : 30;
+    if (!Number.isFinite(baseLuminance) || baseLuminance < minBrightness || baseLuminance > 250) {
+      fail(`The photograph brightness must be between ${minBrightness} and 250.`);
     }
     const protectWhite = !!data.protectWhite;
     const piece =
@@ -235,6 +254,7 @@ function validateRecord(data: Record<string, unknown>, type: "designs" | "fabric
       width,
       height,
       regions,
+      ...(silhouette ? { silhouette } : {}),
       baseLuminance,
       protectWhite,
       ...(piece ? { piece } : {}),
@@ -301,6 +321,7 @@ function summary(record: Record<string, unknown>) {
           baseLuminance,
           protectWhite,
           regionCount: Array.isArray(regions) ? regions.length : 0,
+          ...(record.silhouette ? { silhouette: record.silhouette } : {}),
           ...(piece ? { piece } : {}),
           ...(detail ? { detail } : {}),
         }
@@ -437,7 +458,11 @@ export async function handleSuitStudioApi(request: Request, env: StudioEnv = {})
           }
         })
         .filter(Boolean);
-      return json({ items, cursor: list.truncated ? list.cursor : null });
+      const customer = type === "designs" && url.searchParams.get("scope") === "customer";
+      return json({
+        items: customer ? items.filter(item => item.silhouette?.listed === true) : items,
+        cursor: list.truncated ? list.cursor : null,
+      });
     }
 
     if (request.method === "GET" && id) {
@@ -447,11 +472,14 @@ export async function handleSuitStudioApi(request: Request, env: StudioEnv = {})
     }
 
     if (request.method === "DELETE" && id) {
-      const obj = await bucket.head(`${prefix}${id}.json`);
+      const obj = await bucket.get(`${prefix}${id}.json`);
       if (!obj) return json({ error: "Saved item not found." }, 404);
-      if (bucket.delete) {
-        await bucket.delete(`${prefix}${id}.json`);
+      const expected = request.headers.get("if-match");
+      if (expected && expected !== `"${(await obj.json<{ revision: number }>()).revision}"`) {
+        return json({ error: "This item changed in another tab. Reload and review it before deleting." }, 412);
       }
+      if (!bucket.delete) return json({ error: "Deletion is unavailable for this catalogue." }, 503);
+      await bucket.delete(`${prefix}${id}.json`);
       return json({ deleted: true, id });
     }
 
@@ -459,7 +487,7 @@ export async function handleSuitStudioApi(request: Request, env: StudioEnv = {})
       const data = await readJSON(request);
       const validated = validateRecord(data, type);
       const assetId = validated.imageUrl.split("/").pop();
-      if (!(await bucket.head(`${root}assets/${assetId}`))) {
+      if (!("silhouette" in validated) && !(await bucket.head(`${root}assets/${assetId}`))) {
         fail("The photograph could not be found. Upload it again.");
       }
 
