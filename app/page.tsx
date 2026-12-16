@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { Booking } from "@/components/sections/Booking";
+import { CustomMadeShowcase } from "@/components/sections/CustomMadeShowcase";
 import { EditorialHero } from "@/components/sections/EditorialHero";
 import { Expertise } from "@/components/sections/Expertise";
 import { HomeTailoring } from "@/components/sections/HomeTailoring";
@@ -20,6 +21,7 @@ export default function Home() {
           className="object-cover"
         />
       </section>
+      <CustomMadeShowcase />
       <Expertise />
       <Booking />
     </>
