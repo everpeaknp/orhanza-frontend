@@ -269,6 +269,11 @@ function shirtTemplate(
   };
 }
 
+// Button faces measured in the 1152 × 1297 Milano photo, excluding the cast shadows.
+function milanoButton(id: string, x: number, y: number) {
+  return buttonCircle(id, x / 1152, y / 1297, 12 / 1152, 1152 / 1297);
+}
+
 export const GARMENTS: GarmentTemplate[] = [
   shirtTemplate("spread-collar", "Spread collar", 112, [
     [563, 194], [563, 301], [564, 450], [563, 604], [564, 759], [564, 915], [564, 1062], [564, 1209],
@@ -358,7 +363,7 @@ export const GARMENTS: GarmentTemplate[] = [
     lumCut: [92, 138],
     cutoutWhiteBg: true,
     builtin: true,
-    revision: 2,
+    revision: 3,
     silhouetteSvg: "M17 7 9 12 7 50 13 50 15 24 15 53 33 53 33 24 35 50 41 50 39 12 31 7 24 25ZM19 31h1M29 31h1M20 38h1M28 38h1",
     regions: [
       { id: "body", name: "Jacket body & sleeves", kind: "fabric", rotation: 0, points: FULL_FRAME },
@@ -387,12 +392,12 @@ export const GARMENTS: GarmentTemplate[] = [
           [0.568, 0.367], [0.608, 0.313], [0.644, 0.256],
         ],
       },
-      buttonCircle("btn-l1", 0.321, 0.394, 0.015, 1152 / 1297),
-      buttonCircle("btn-r1", 0.596, 0.397, 0.015, 1152 / 1297),
-      buttonCircle("btn-l2", 0.348, 0.516, 0.015, 1152 / 1297),
-      buttonCircle("btn-r2", 0.556, 0.513, 0.015, 1152 / 1297),
-      buttonCircle("btn-l3", 0.391, 0.635, 0.015, 1152 / 1297),
-      buttonCircle("btn-r3", 0.524, 0.638, 0.015, 1152 / 1297),
+      milanoButton("btn-l1", 368, 506.5),
+      milanoButton("btn-r1", 685, 506.5),
+      milanoButton("btn-l2", 405.5, 658.5),
+      milanoButton("btn-r2", 646, 657),
+      milanoButton("btn-l3", 449, 820),
+      milanoButton("btn-r3", 607.5, 818.5),
       {
         id: "inner-collar",
         name: "Inner back lining",

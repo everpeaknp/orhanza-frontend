@@ -10,7 +10,8 @@
  *     with `baseLuminance`, `protectWhite`, `exclude` regions, `lapel` grain rotation / black satin contrast, and `button` finishes.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { WHITE_COTTON, type Fabric } from "@/lib/custom-made";
+import { WHITE_COTTON, type Fabric, type Gender } from "@/lib/custom-made";
+import { garmentFit } from "@/lib/garment-fit";
 import {
   buttonFinish,
   DEFAULT_DETAILS,
@@ -600,7 +601,8 @@ export function renderScaledComposite(
   details: TailoringDetails,
   original: boolean,
   outW: number,
-  outH: number
+  outH: number,
+  gender: Gender = "men"
 ): ImageData {
   const {
     w: sw,
@@ -647,15 +649,18 @@ export function renderScaledComposite(
 
   const scaleX = sw / outW;
   const scaleY = sh / outH;
+  const fit = original ? null : garmentFit(template, gender);
 
   for (let y = 0; y < outH; y++) {
+    const sourceX = fit?.((y + 0.5) / outH);
     const sy = Math.min(sh - 1.001, Math.max(0, (y + 0.5) * scaleY - 0.5));
     const sy0 = Math.floor(sy);
     const sy1 = Math.min(sh - 1, sy0 + 1);
     const fy = sy - sy0;
 
     for (let x = 0; x < outW; x++) {
-      const sx = Math.min(sw - 1.001, Math.max(0, (x + 0.5) * scaleX - 0.5));
+      const sampleX = sourceX ? sourceX((x + 0.5) / outW) * sw : (x + 0.5) * scaleX;
+      const sx = Math.min(sw - 1.001, Math.max(0, sampleX - 0.5));
       const sx0 = Math.floor(sx);
       const sx1 = Math.min(sw - 1, sx0 + 1);
       const fx = sx - sx0;
@@ -830,6 +835,7 @@ export const GarmentCanvas = forwardRef<
   GarmentCanvasHandle,
   {
     template: GarmentTemplate;
+    gender?: Gender;
     fabric: Fabric;
     details?: TailoringDetails;
     original?: boolean;
@@ -837,7 +843,7 @@ export const GarmentCanvas = forwardRef<
     ariaLabel?: string;
   }
 >(function GarmentCanvas(
-  { template, fabric, details = DEFAULT_DETAILS, original = false, className = "", ariaLabel },
+  { template, gender = "men", fabric, details = DEFAULT_DETAILS, original = false, className = "", ariaLabel },
   ref
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -870,7 +876,7 @@ export const GarmentCanvas = forwardRef<
           const ratio = Math.min(1, EXPORT_MAX / Math.max(template.w, template.h));
           const ew = Math.max(1, Math.round(template.w * ratio));
           const eh = Math.max(1, Math.round(template.h * ratio));
-          const frame = renderScaledComposite(prep, template, fabric, tex, details, original, ew, eh);
+          const frame = renderScaledComposite(prep, template, fabric, tex, details, original, ew, eh, gender);
 
           const tmp = document.createElement("canvas");
           tmp.width = ew;
@@ -908,7 +914,7 @@ export const GarmentCanvas = forwardRef<
         rafId = requestAnimationFrame(() => {
           const c = canvasRef.current;
           if (!c || token !== renderToken.current) return;
-          const frame = renderScaledComposite(prep, template, fabric, tex, details, original, targetW, targetH);
+          const frame = renderScaledComposite(prep, template, fabric, tex, details, original, targetW, targetH, gender);
           if (c.width !== targetW || c.height !== targetH) {
             c.width = targetW;
             c.height = targetH;
@@ -921,7 +927,7 @@ export const GarmentCanvas = forwardRef<
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [template, fabric, details, original, pixelHeight]);
+  }, [template, gender, fabric, details, original, pixelHeight]);
 
   const safeH = Math.max(1, template.h || 800);
   const safeW = Math.max(1, template.w || 800);

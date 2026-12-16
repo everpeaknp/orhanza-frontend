@@ -1,17 +1,42 @@
-"use client";
-
-/**
- * Tailored garment icons for selecting Ensemble, Jacket, Waistcoat, Trousers, and Shirt.
- */
-import type { PieceKey } from "@/lib/custom-made";
+import type { Gender, PieceKey } from "@/lib/custom-made";
 
 type IconProps = {
+  gender?: Gender;
   className?: string;
   size?: number;
 };
 
-/** 3-piece suit ensemble icon (jacket + inner waistcoat + trousers). */
-export function EnsembleIcon({ className = "", size = 18 }: IconProps) {
+// Keep the distinguishing lines legible at the smaller sizes in the Pieces list.
+const outlines = {
+  jacket: {
+    women: "M9 3 5 5 2 19h3l2-10q2 5 0 12h3l2-2 2 2h3q-2-7 0-12l2 10h3L19 5l-4-2-3 9Z",
+    men: "M9 3 4 5 2 19h3l2-10v12h3l2-2 2 2h3V9l2 10h3L20 5l-5-2-3 9Z",
+    detail: "M12 12v7",
+  },
+  waistcoat: {
+    women: "M9 3 6 4q1 5-2 7 2 4 1 8l4 2 3-2 3 2 4-2q-1-4 1-8-3-2-2-7l-3-1-3 8Z",
+    men: "M9 3 6 4q1 5-2 7v8l5 2 3-2 3 2 5-2v-8q-3-2-2-7l-3-1-3 8Z",
+    detail: "M12 11v8",
+  },
+  trousers: {
+    women: "M7 3h10c0 3 2 4 2 7l-1.5 11h-4L12 10l-1.5 11h-4L5 10c0-3 2-4 2-7Z",
+    men: "M6 3h12l1 7-1 11h-4.5L12 10l-1.5 11H6L5 10Z",
+    detail: "M6 6h12",
+  },
+  shirt: {
+    women: "M9 3 5 5 2 11l4 2 1-2q1 4 0 9 5 2 10 0-1-5 0-9l1 2 4-2-3-6-4-2Z",
+    men: "M9 3 4 5 1.5 11 6 13l1-2v9q5 2 10 0v-9l1 2 4.5-2L20 5l-5-2Z",
+    detail: "M9 3l3 4 3-4M12 7v14",
+  },
+  ensemble: {
+    women: "M9 3 5 5 3 13h3l1-5q2 3 0 6h10q-2-3 0-6l1 5h3l-2-8-4-2-3 5Z",
+    men: "M9 3 5 5 3 13h3l1-5v6h10V8l1 5h3l-2-8-4-2-3 5Z",
+    detail: "M8 14v7h3l1-5 1 5h3v-7",
+  },
+};
+
+function GarmentIcon({ piece, gender = "men", size = 20, className }: IconProps & { piece: PieceKey | "ensemble" }) {
+  const outline = outlines[piece];
   return (
     <svg
       viewBox="0 0 24 24"
@@ -19,111 +44,22 @@ export function EnsembleIcon({ className = "", size = 18 }: IconProps) {
       height={size}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.5"
+      strokeWidth={size < 20 ? 1.5 : 1.25}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       className={className}
     >
-      {/* Jacket top & shoulders */}
-      <path d="M8.5 3 5 5l-1.5 8.5h3L7.5 7v7.5h9V7l1 6.5h3L19 5l-3.5-2-3.5 4.5L8.5 3Z" />
-      {/* Trousers bottom */}
-      <path d="M8.5 14.5 8 21.5h3.2l.8-5 .8 5H16l-.5-7" />
+      <path d={outline[gender]} />
+      <path d={outline.detail} />
     </svg>
   );
 }
 
-/** Tailored suit jacket / blazer icon with notched lapels, sleeves & waist buttons. */
-export function JacketIcon({ className = "", size = 18 }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M8.5 3.5 4.5 6 3 19.5h3.5L7.5 9v11.5h9V9l1 10.5H21L19.5 6l-4-2.5L12 10.5 8.5 3.5Z" />
-      <path d="M8.5 3.5 6.8 8.2 12 12.5l5.2-4.3L15.5 3.5" />
-      <path d="M12 12.5v8" />
-      <circle cx="12" cy="14.5" r="0.6" fill="currentColor" stroke="none" />
-      <circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none" />
-    </svg>
-  );
+export function EnsembleIcon(props: IconProps) {
+  return <GarmentIcon piece="ensemble" {...props} />;
 }
 
-/** Sleeveless tailored waistcoat / vest icon with V-neck, button placket & twin front points. */
-export function WaistcoatIcon({ className = "", size = 18 }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M8 3.5 5.5 5c.9 2.3 1 4.8 0 7l.5 7 3.5 2 2.5-2.2 2.5 2.2 3.5-2 .5-7c-1-2.2-.9-4.7 0-7L16 3.5 12 11 8 3.5Z" />
-      <path d="M12 11v7.8" />
-      <circle cx="12" cy="13" r="0.55" fill="currentColor" stroke="none" />
-      <circle cx="12" cy="15.2" r="0.55" fill="currentColor" stroke="none" />
-      <circle cx="12" cy="17.4" r="0.55" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/** Tailored trousers icon with waistband, belt loops & centre press lines. */
-export function TrousersIcon({ className = "", size = 18 }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={size}
-      height={size}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M6.5 3.5h11l1 5.5-1.2 12h-4.1L12 10.5 10.8 21H6.7L5.5 9l1-5.5Z" />
-      <path d="M6.1 6.2h11.8" />
-      <path d="M9 3.5v2.7M12 3.5v2.7M15 3.5v2.7" />
-    </svg>
-  );
-}
-
-/** Collared shirt with a front placket and long sleeves. */
-export function ShirtIcon({ className = "", size = 18 }: IconProps) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
-      <path d="M8.5 3.5 4.5 6 2.5 18.5l3.5 1L7.5 9v11.5h9V9L18 19.5l3.5-1-2-12.5-4-2.5L12 7 8.5 3.5Z" />
-      <path d="m8.5 3.5 1 6L12 7l2.5 2.5 1-6M12 7v13.5M11.8 12h.4M11.8 16h.4" />
-    </svg>
-  );
-}
-
-export function PieceGarmentIcon({
-  piece,
-  size = 18,
-  className = "",
-}: {
-  piece: PieceKey;
-  size?: number;
-  className?: string;
-}) {
-  if (piece === "jacket") return <JacketIcon size={size} className={className} />;
-  if (piece === "shirt") return <ShirtIcon size={size} className={className} />;
-  if (piece === "waistcoat") return <WaistcoatIcon size={size} className={className} />;
-  return <TrousersIcon size={size} className={className} />;
+export function PieceGarmentIcon(props: IconProps & { piece: PieceKey }) {
+  return <GarmentIcon {...props} />;
 }

@@ -1,24 +1,29 @@
 "use client";
 
 import { motion } from "motion/react";
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import type { Fabric, PieceKey, Pieces, PieceChoices, PieceFabrics } from "@/lib/custom-made";
+import type { Fabric, Gender, PieceKey, Pieces, PieceChoices, PieceFabrics } from "@/lib/custom-made";
 import {
-  GARMENTS,
   garmentsFor,
   getGarment,
   PIECE_ORDER,
   PIECE_TITLE,
-  SUIT_STUDIO_SAMPLE,
   type GarmentRegion,
   type GarmentTemplate,
   type RegionKind,
   type Styles,
   type TailoringDetails,
 } from "@/lib/garments";
-import { GarmentCanvas, warmGarmentAndFabric, type GarmentCanvasHandle } from "./GarmentCanvas";
+import { GarmentCanvas, type GarmentCanvasHandle } from "./GarmentCanvas";
+import { GarmentThumbnail } from "./GarmentThumbnail";
 import { GhostModel } from "./GhostModel";
-import { StudioEditorCanvas, type DraftDesign, type EditorTool, type SilhouetteInfo } from "./StudioEditorCanvas";
+import type { DraftDesign, EditorTool, SilhouetteInfo } from "./StudioEditorCanvas";
+
+const StudioEditorCanvas = dynamic(
+  () => import("./StudioEditorCanvas").then((module) => module.StudioEditorCanvas),
+  { loading: () => <div aria-hidden className="h-full w-full bg-white" /> }
+);
 
 export type StageView = "ensemble" | "ghost" | PieceKey | "design";
 
@@ -28,6 +33,7 @@ const ICON_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers", "shirt"
 const SOFT = [0.22, 1, 0.36, 1] as const;
 
 export function Stage({
+  gender,
   fabric,
   choices,
   pieceFabrics,
@@ -74,6 +80,7 @@ export function Stage({
   onTriggerUpload,
   onPreviewColour,
 }: {
+  gender: Gender;
   fabric: Fabric;
   choices: PieceChoices;
   pieceFabrics: PieceFabrics;
@@ -135,21 +142,13 @@ export function Stage({
   const activePieces = PIECE_ORDER.filter((k) => pieces[k]);
   const effectiveView: StageView = view;
 
-  // Warm built-in silhouettes & sample template on idle
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      [SUIT_STUDIO_SAMPLE, ...GARMENTS].forEach((g) => warmGarmentAndFabric(g, fabric));
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [fabric]);
-
   useEffect(() => {
     setZoom(false);
   }, [effectiveView, standaloneDesign.id, editing]);
 
   useEffect(() => {
     setOriginal(false);
-  }, [effectiveView, standaloneDesign.id, editing, fabric.slug, details.buttonFinish]);
+  }, [effectiveView, standaloneDesign.id, editing, fabric.slug, details.buttonFinish, gender]);
 
   const focusedTemplate = effectiveView === "design"
     ? standaloneDesign
@@ -393,12 +392,12 @@ export function Stage({
   // ── CUSTOMER PREVIEW STAGE ──
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden border-b border-ink/10 bg-[#F4F4F4] select-none md:border-b-0 md:border-r">
-      {/* Top bar: responsive flex container prevents tablist & tools from overlapping on mobile */}
-      <div className="pointer-events-none relative z-20 mx-3 mt-2.5 flex flex-wrap items-start justify-between gap-1.5 md:mx-6 md:mt-5 md:gap-3">
+      {/* Keep garment tabs and preview tools in separate rows until the stage has room for both. */}
+      <div className="pointer-events-none relative z-20 mx-3 mt-2.5 flex flex-col items-stretch gap-1.5 md:mx-6 md:mt-5 md:gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div
           role="tablist"
           aria-label="Select garment view"
-          className="pointer-events-auto flex max-w-full flex-wrap items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm max-sm:[&>button]:px-1 max-sm:[&>button]:tracking-normal"
+          className="no-scrollbar pointer-events-auto flex w-full max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm [&>button]:shrink-0 max-sm:[&>button]:px-1 max-sm:[&>button]:tracking-normal lg:w-auto lg:flex-wrap lg:overflow-visible"
         >
           <button
             type="button"
@@ -439,7 +438,7 @@ export function Stage({
         </div>
 
         {/* Top-right: Suit Studio inspection tools (View original photo, Zoom details, Download preview) */}
-        <div className="pointer-events-auto ml-auto flex items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm">
+        <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm lg:ml-0">
         <button
           type="button"
           aria-pressed={original}
@@ -484,6 +483,7 @@ export function Stage({
         {effectiveView === "ghost" ? (
           <GhostModel
             ref={primaryRef}
+            gender={gender}
             pieces={pieces}
             styles={styles}
             savedDesigns={savedDesigns}
@@ -524,6 +524,7 @@ export function Stage({
                   >
                     <GarmentCanvas
                       ref={k === currentPiece ? primaryRef : undefined}
+                      gender={gender}
                       template={tmpl}
                       fabric={cloth}
                       details={choices[k].details}
@@ -568,6 +569,7 @@ export function Stage({
           >
             <GarmentCanvas
               ref={primaryRef}
+              gender={gender}
               template={focusedTemplate}
               fabric={fabric}
               details={details}
@@ -595,11 +597,10 @@ export function Stage({
                     isSel ? "border-ink bg-ink/[0.05]" : "border-ink/12 bg-white hover:border-ink/45"
                   }`}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={opt.image}
+                  <GarmentThumbnail
+                    template={opt}
+                    gender={gender}
                     alt=""
-                    loading="lazy"
                     className="h-10 w-8 shrink-0 bg-[#f7f7f7] object-contain lg:h-[60px] lg:w-12"
                   />
                   <span className="flex h-6 min-w-0 w-full items-center justify-center break-words text-[10px] font-medium leading-3 text-ink lg:h-auto lg:w-[70px] lg:text-xs lg:leading-4">{opt.name}</span>

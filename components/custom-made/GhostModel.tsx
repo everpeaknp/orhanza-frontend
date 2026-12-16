@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import type { PieceChoices, PieceFabrics, PieceKey, Pieces } from "@/lib/custom-made";
+import type { Gender, PieceChoices, PieceFabrics, PieceKey, Pieces } from "@/lib/custom-made";
 import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/lib/garments";
 import { prepareGarment, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
 
@@ -12,6 +12,14 @@ const placement = {
   trousers: { top: 316, width: 218, height: 678 },
   waistcoat: { top: 40, width: 222, height: 358 },
   jacket: { top: 24, width: 360, height: 464 },
+};
+
+// Align the fitted waist with the higher trouser waistband on the mannequin.
+const womensPlacement = {
+  shirt: { top: 4, width: 326, height: 450 },
+  trousers: { top: 276, width: 224, height: 718 },
+  waistcoat: { top: 40, width: 212, height: 352 },
+  jacket: { top: 24, width: 336, height: 450 },
 };
 
 // Neck openings traced on a 400 × 400 projection of each original photograph.
@@ -32,6 +40,7 @@ const openings: Record<string, { neck: string; vent?: string }> = {
 };
 
 type Props = {
+  gender: Gender;
   pieces: Pieces;
   choices: PieceChoices;
   styles: Styles;
@@ -44,6 +53,7 @@ type Props = {
 };
 
 type LayerInput = {
+  gender: Gender;
   template: GarmentTemplate;
   fabric: PieceFabrics[PieceKey];
   choice: PieceChoices[PieceKey];
@@ -56,7 +66,7 @@ async function prepareLayer(input: LayerInput) {
   const [prep, texture] = await Promise.all([prepareGarment(template), prepareTexture(fabric.image)]);
   const key = template.piece;
   const { w, h } = prep;
-  const frame = renderScaledComposite(prep, template, fabric, texture, choice.details, original, w, h);
+  const frame = renderScaledComposite(prep, template, fabric, texture, choice.details, original, w, h, input.gender);
 
   // Trim uneven photographic margins. For CMS photos the editor's masks isolate
   // the garment from the rest of the photograph, including the backdrop.
@@ -93,18 +103,20 @@ async function prepareLayer(input: LayerInput) {
 
 type Layer = Awaited<ReturnType<typeof prepareLayer>>;
 
-function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer) {
+function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, trouserTop: number) {
   const { template, pieces, photo, left, top, width, height } = layer;
   const key = template.piece;
+  const fitted = layer.gender === "women" && !layer.original && template.builtin;
   // Fit the inner layers inside the closed jacket and tuck the shirt into the waistband.
   const box = key === "waistcoat" && pieces.jacket
     ? { top: 30, width: 180, height: 290 }
-    : placement[key];
+    : (fitted ? womensPlacement : placement)[key];
   ctx.save();
   if ((key === "waistcoat" || key === "shirt") && pieces.jacket) {
     ctx.clip(new Path2D("M153 0 H247 V35 L254 55 V300 H146 V55 L153 35Z"));
   } else if (key === "shirt" && pieces.trousers) {
-    ctx.clip(new Path2D("M0 0 H400 V490 H311 V325 H89 V490 H0Z"));
+    const halfWidth = fitted ? 100 : 111;
+    ctx.clip(new Path2D(`M0 0 H400 V490 H${200 + halfWidth} V${trouserTop + 9} H${200 - halfWidth} V490 H0Z`));
   }
   ctx.shadowColor = "rgba(0,0,0,0.22)";
   ctx.shadowOffsetY = 4;
@@ -115,7 +127,7 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer) {
 }
 
 export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostModel(props, ref) {
-  const { pieces, choices, styles, savedDesigns, fabrics, original, zoom, currentPiece, onTarget } = props;
+  const { gender, pieces, choices, styles, savedDesigns, fabrics, original, zoom, currentPiece, onTarget } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const rendered = useRef<Layer[]>([]);
@@ -125,7 +137,9 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
     .map((key) => getGarment(key, styles[key], savedDesigns)), [pieces, styles, savedDesigns]);
 
   const legsOnly = pieces.trousers && templates.length === 1;
-  const start = legsOnly ? 300 : 0;
+  const fittedTrousers = gender === "women" && !original && templates.some(t => t.piece === "trousers" && t.builtin);
+  const trouserTop = (fittedTrousers ? womensPlacement : placement).trousers.top;
+  const start = legsOnly ? trouserTop - 16 : 0;
   const height = (pieces.trousers ? 1000 : pieces.jacket || pieces.shirt ? 500 : 420) - start;
   useEffect(() => {
     const el = viewport.current;
@@ -142,9 +156,9 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       const fabric = fabrics[template.piece];
       const cached = rendered.current.find((layer) =>
         layer.template === template && layer.fabric === fabric && layer.choice === choice &&
-        layer.original === original && layer.pieces === pieces
+        layer.gender === gender && layer.original === original && layer.pieces === pieces
       );
-      return cached ?? prepareLayer({ template, fabric, choice, original, pieces });
+      return cached ?? prepareLayer({ gender, template, fabric, choice, original, pieces });
     });
     pending.current = Promise.all(next).then((loaded) => {
       if (cancelled) return null;
@@ -152,14 +166,14 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       const ctx = target.getContext("2d")!;
       ctx.setTransform(2, 0, 0, 2, 0, -start * 2);
       ctx.clearRect(0, start, 400, height);
-      for (const layer of loaded) drawLayer(ctx, layer);
+      for (const layer of loaded) drawLayer(ctx, layer, trouserTop);
       return target;
     }).catch(() => {
       if (!cancelled) setError(true);
       return null;
     });
     return () => { cancelled = true; };
-  }, [templates, pieces, choices, fabrics, original, start, height]);
+  }, [templates, gender, pieces, choices, fabrics, original, start, height, trouserTop]);
 
   useImperativeHandle(ref, () => ({
     async downloadPng(filename) {

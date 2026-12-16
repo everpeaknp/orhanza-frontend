@@ -8,6 +8,7 @@
  *    reusable fabric swatch uploader, and persistent `/api/assets`, `/api/designs`, `/api/fabrics` storage).
  */
 import { AnimatePresence, useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShortlist } from "@/components/ShortlistProvider";
 import {
@@ -53,8 +54,13 @@ import {
 import { Panel } from "./Panel";
 import { Skeleton } from "./Skeleton";
 import { Stage, type StageView } from "./Stage";
-import { StoreOwnerCms, type CmsSection, type UploadedFabricDraft } from "./StoreOwnerCms";
+import type { CmsSection, UploadedFabricDraft } from "./StoreOwnerCms";
 import type { DraftDesign, EditorTool } from "./StudioEditorCanvas";
+
+const StoreOwnerCms = dynamic(
+  () => import("./StoreOwnerCms").then((module) => module.StoreOwnerCms),
+  { loading: () => <div aria-hidden className="h-full min-h-48 bg-white" /> }
+);
 
 export type WorkspaceMode = "preview" | "cms";
 
@@ -292,6 +298,7 @@ export function CustomMade({
   // Toast & Discard Draft modal state
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const catalogueRequested = useRef(false);
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const discardResolverRef = useRef<((discard: boolean) => void) | null>(null);
   const designFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -330,8 +337,10 @@ export function CustomMade({
   }, []);
 
   useEffect(() => {
+    if (mode !== "cms" || catalogueRequested.current) return;
+    catalogueRequested.current = true;
     void refreshCatalogue();
-  }, [refreshCatalogue]);
+  }, [mode, refreshCatalogue]);
 
   // Combined fabric catalogue
   const allFabrics = useMemo(() => {
@@ -372,15 +381,14 @@ export function CustomMade({
     const { pieceFabrics: cloths, pieces: p, styles: s } = first.current;
     const activeKeys = PIECE_ORDER.filter((k) => p[k]);
     const keysToLoad: PieceKey[] = activeKeys.length ? activeKeys : ["jacket"];
-    const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
     const assets = Promise.race([
       Promise.all([
         ...keysToLoad.map((k) => prepareTexture(cloths[k].image)),
         ...keysToLoad.map((k) => prepareGarment(getGarment(k, s[k]))),
       ]),
-      wait(3500),
+      new Promise<void>((resolve) => setTimeout(resolve, 2000)),
     ]);
-    Promise.all([wait(380), assets]).then(() => alive && setReady(true));
+    assets.then(() => alive && setReady(true));
     return () => {
       alive = false;
     };
@@ -1119,25 +1127,27 @@ export function CustomMade({
           </nav>
         )}
 
-        <div className="hidden items-center gap-2 text-[11px] lg:flex">
-          <span
-            aria-hidden
-            className={`h-1.5 w-1.5 ${
-              catalogueStatus === "synced"
-                ? "bg-[#319c72]"
+        {mode === "cms" && (
+          <div className="hidden items-center gap-2 text-[11px] lg:flex">
+            <span
+              aria-hidden
+              className={`h-1.5 w-1.5 ${
+                catalogueStatus === "synced"
+                  ? "bg-[#319c72]"
+                  : catalogueStatus === "error"
+                  ? "bg-[#a14636]"
+                  : "bg-gold"
+              }`}
+            />
+            <span className={catalogueStatus === "error" ? "text-[#a14636]" : "text-slate"}>
+              {catalogueStatus === "synced"
+                ? "Catalogue synced"
                 : catalogueStatus === "error"
-                ? "bg-[#a14636]"
-                : "bg-gold"
-            }`}
-          />
-          <span className={catalogueStatus === "error" ? "text-[#a14636]" : "text-slate"}>
-            {catalogueStatus === "synced"
-              ? "Catalogue synced"
-              : catalogueStatus === "error"
-              ? "Catalogue unavailable"
-              : "Connecting catalogue…"}
-          </span>
-        </div>
+                ? "Catalogue unavailable"
+                : "Connecting catalogue…"}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Catalogue error alert banner */}
@@ -1168,6 +1178,7 @@ export function CustomMade({
           }`}
         >
           <Stage
+            gender={gender}
             choices={choices}
             pieceFabrics={pieceFabrics}
             currentPiece={currentPiece}

@@ -31,6 +31,7 @@ import {
 } from "@/lib/custom-made";
 import { FabricGrid } from "./FabricGrid";
 import { EnsembleIcon, PieceGarmentIcon } from "./GarmentIcons";
+import { GarmentThumbnail } from "./GarmentThumbnail";
 import type { StageView } from "./Stage";
 
 /** Piece order matching Stage icon selector: Jacket -> Waistcoat -> Trousers */
@@ -356,7 +357,7 @@ export function Panel(props: {
                   {activePieces.map((key) => (
                     <button key={key} type="button" aria-pressed={currentPiece === key} onClick={() => onTarget(key)}
                       className="flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 border border-ink/15 py-1.5 text-[11px] aria-pressed:border-ink aria-pressed:bg-ink/[0.05]">
-                      <PieceGarmentIcon piece={key} size={16} />
+                      <PieceGarmentIcon piece={key} gender={gender} size={16} />
                       {PIECE_TITLE[key]}
                     </button>
                   ))}
@@ -519,7 +520,7 @@ export function Panel(props: {
                 onClick={() => onFocusPiece("ensemble")}
                 className="inline-flex cursor-pointer items-center gap-1 text-[10px] uppercase tracking-[0.15em] text-slate underline-offset-4 hover:text-ink hover:underline"
               >
-                <EnsembleIcon size={13} />
+                <EnsembleIcon gender={gender} size={13} />
                 <span>All</span>
               </button>
             </div>
@@ -540,7 +541,7 @@ export function Panel(props: {
                             onClick={() => onFocusPiece(pieceKey)}
                             className="inline-flex cursor-pointer items-center gap-1.5 text-left text-[14px] font-medium text-ink hover:text-gold"
                           >
-                            <PieceGarmentIcon piece={pieceKey} size={16} />
+                            <PieceGarmentIcon piece={pieceKey} gender={gender} size={16} />
                             <span>{PIECE_TITLE[pieceKey]}</span>
                           </button>
                           <span className="truncate text-[11px] text-slate">· {activeGarment.name}</span>
@@ -592,11 +593,10 @@ export function Panel(props: {
                                 : "border-ink/15 bg-white hover:border-ink/45"
                             }`}
                           >
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={opt.image}
+                            <GarmentThumbnail
+                              template={opt}
+                              gender={gender}
                               alt={`${opt.name} ${PIECE_TITLE[pieceKey].toLowerCase()}`}
-                              loading="lazy"
                               className="mb-2 h-16 w-full bg-[#f7f7f7] object-contain transition-transform duration-300 group-hover:scale-[1.03]"
                             />
                             <span className="w-full truncate text-[11px] font-medium text-ink">{opt.name}</span>
@@ -677,7 +677,7 @@ export function Panel(props: {
                 const cloth = pieceFabrics[piece];
                 return (
                   <div key={piece} className="flex items-center gap-3 py-3">
-                    <PieceGarmentIcon piece={piece} size={24} />
+                    <PieceGarmentIcon piece={piece} gender={gender} size={24} />
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium">{title}</div>
                       {included && (

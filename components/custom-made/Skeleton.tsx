@@ -12,7 +12,7 @@ export function Skeleton({ reduce }: { reduce: boolean }) {
       className="absolute inset-0 z-40 bg-white pt-16 md:grid md:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]"
       initial={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: reduce ? 0.15 : 0.45, ease: EASE_OUT }}
+      transition={{ duration: reduce ? 0.1 : 0.18, ease: EASE_OUT }}
     >
       <div className="flex h-[46svh] items-center justify-center border-b border-ink/10 bg-white md:h-full md:border-b-0 md:border-r">
         {/* eslint-disable-next-line @next/next/no-img-element */}
