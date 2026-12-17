@@ -13,8 +13,12 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 export function AboutMaker() {
   const reduce = !!useReducedMotion();
-  const reveal = (from: object) =>
-    reduce ? {} : { initial: { opacity: 0, ...from }, whileInView: { opacity: 1, x: 0, y: 0 }, viewport: { once: true, amount: 0.3 }, transition: { duration: 1, ease: EASE } };
+  const reveal = (from: object) => ({
+    initial: { opacity: 0, ...from },
+    whileInView: { opacity: 1, x: 0, y: 0 },
+    viewport: { once: true, amount: 0.3 },
+    transition: { duration: reduce ? 0 : 1, ease: EASE },
+  });
 
   return (
     <section aria-labelledby="maker-h" className="overflow-x-clip bg-white pb-10 pt-10 md:pb-20 md:pt-20">

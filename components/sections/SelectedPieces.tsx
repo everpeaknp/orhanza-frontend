@@ -19,7 +19,6 @@ import { shopProducts, type ShopProduct } from "@/lib/shop";
 
 const FEATURED_IDS = [1, 2, 5, 6, 9, 11, 12, 13]; // look ids shown in the slider
 const PRICE: Record<number, number> = { 1: 62000, 2: 74500, 5: 58000, 6: 49500, 9: 46000, 11: 52500, 12: 48000, 13: 68000 }; // placeholder, NPR
-const CTA_LABEL = "Add to cart"; // the site is shortlist-based: this adds the piece to the shortlist
 const EASE = [0.22, 1, 0.36, 1] as const;
 
 const MEN_SIZES = ["44", "46", "48", "50", "52", "54", "56", "58", "60"];
@@ -28,7 +27,7 @@ const sizesFor = (p: ShopProduct) =>
   (p.gender === "men" ? MEN_SIZES : WOMEN_SIZES).map((label, i) => ({ label, available: (p.id + i * 2) % 5 !== 0 })); // placeholder availability
 
 /** the pinned scroll-driven slider is desktop only; phones get a plain swipeable row */
-const DESKTOP_QUERY = "(min-width: 768px)";
+const DESKTOP_QUERY = "(min-width: 768px) and (min-height: 640px) and (hover: hover)";
 function useIsDesktop() {
   return useSyncExternalStore(
     (cb) => { const m = window.matchMedia(DESKTOP_QUERY); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
@@ -40,7 +39,7 @@ function useIsDesktop() {
 const rs = (n: number) => `Rs. ${n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 
 // ~4 cards on desktop, 2 on tablet, 1.2 on phones; also capped by viewport height so card + info + footer always fit
-const CARD_W = "max(200px, min(calc((100vw - 2 * var(--pad) - (var(--n) - 1) * var(--gap)) / var(--n)), calc((100svh - 300px) * 0.75)))";
+const CARD_W = "max(232px, min(calc((100vw - 2 * var(--pad) - (var(--n) - 1) * var(--gap)) / var(--n)), calc((100svh - 300px) * 0.75)))";
 
 function PlusMinus({ open }: { open: boolean }) {
   return (
@@ -51,8 +50,8 @@ function PlusMinus({ open }: { open: boolean }) {
   );
 }
 
-function Card({ product, open, onToggle, onClose, priority }: { product: ShopProduct; open: boolean; onToggle: () => void; onClose: () => void; priority: boolean }) {
-  const { has, toggle, show } = useShortlist();
+function Card({ product, open, onToggle, onClose }: { product: ShopProduct; open: boolean; onToggle: () => void; onClose: () => void }) {
+  const { has, toggle, show, productPreferences, setProductPreference } = useShortlist();
   const [size, setSize] = useState<string | null>(null);
   const [hint, setHint] = useState(false);
   const [added, setAdded] = useState(false);
@@ -68,6 +67,8 @@ function Card({ product, open, onToggle, onClose, priority }: { product: ShopPro
 
   const add = () => {
     if (!size) { setHint(true); return; }
+    const fit = productPreferences[product.key]?.split(" · ")[0] || "Regular";
+    setProductPreference(product.key, `${fit} · ${product.gender === "men" ? "EU " : ""}${size}`);
     if (!has(product.key)) toggle(product.key);
     setAdded(true);
     show();
@@ -77,7 +78,7 @@ function Card({ product, open, onToggle, onClose, priority }: { product: ShopPro
   return (
     <article className="shrink-0 snap-start text-[#1A1A1A]" style={{ width: CARD_W }}>
       <div className="group relative aspect-[3/4] overflow-hidden bg-[#F4F4F4]">
-        <Image src={product.image} alt={`${product.name} — made to measure by Orhanza`} fill priority={priority} sizes="(min-width:1024px) 25vw, (min-width:640px) 50vw, 85vw" className="object-contain p-[7%] transition-transform duration-700 ease-out group-hover:scale-[1.06] group-focus-within:scale-[1.06] motion-reduce:transform-none" />
+        <Image src={product.image} alt={`${product.name} — made to measure by Orhanza`} fill sizes="(min-width:1024px) 25vw, (min-width:640px) 50vw, 85vw" className="object-contain p-[7%] transition-transform duration-700 ease-out group-hover:scale-[1.06] group-focus-within:scale-[1.06] motion-reduce:transform-none" />
         <Link href={href} aria-label={product.name} className="absolute inset-0 z-10" />
 
         {/* quick-add drawer */}
@@ -87,7 +88,7 @@ function Card({ product, open, onToggle, onClose, priority }: { product: ShopPro
           transition={{ duration: 0.65, ease: EASE }}
           inert={!open}
           aria-hidden={!open}
-          className="absolute inset-x-0 bottom-0 z-20 flex h-[46%] flex-col justify-between bg-white px-4 pb-4 pt-4 md:px-5 md:pb-5"
+          className="absolute inset-x-0 bottom-0 z-20 flex min-h-[46%] flex-col justify-between gap-3 bg-white p-3 sm:p-4"
         >
           <div>
             <p className={`text-[13px] transition-colors duration-300 ${hint && !size ? "text-[#9B2C2C]" : "text-[#333333]"}`}>{hint && !size ? "Please select a size" : "Available sizes"}</p>
@@ -100,7 +101,7 @@ function Card({ product, open, onToggle, onClose, priority }: { product: ShopPro
                   aria-checked={size === s.label}
                   disabled={!s.available}
                   onClick={() => { setSize(s.label); setHint(false); }}
-                  className={`h-8 border text-[13px] transition-colors duration-300 ${
+                  className={`h-11 border text-[13px] transition-colors duration-300 ${
                     !s.available ? "cursor-not-allowed border-transparent text-[#BDBDBD] line-through" : size === s.label ? "border-[#1A1A1A] bg-[#1A1A1A] text-white" : "border-transparent text-[#333333] hover:border-black/30"
                   }`}
                 >
@@ -110,7 +111,7 @@ function Card({ product, open, onToggle, onClose, priority }: { product: ShopPro
             </div>
           </div>
           <button type="button" onClick={add} className="h-11 w-full bg-[#1C1C1C] text-[11px] font-medium uppercase tracking-[0.2em] text-white transition-colors duration-300 hover:bg-black">
-            {added ? "Added" : CTA_LABEL}
+            {added ? "Added" : "Add to shortlist"}
           </button>
         </motion.div>
       </div>
@@ -120,7 +121,7 @@ function Card({ product, open, onToggle, onClose, priority }: { product: ShopPro
           <Link href={href} className="block text-[15px] leading-snug text-[#1A1A1A] hover:underline">{product.name}</Link>
           <p className="mt-1 text-[13px] text-[#666666]">{rs(PRICE[product.id] ?? 45000)}</p>
         </div>
-        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={open ? `Close quick add for ${product.name}` : `Quick add ${product.name}`} className="-mr-2 -mt-1.5 grid h-9 w-9 shrink-0 place-items-center text-[#1A1A1A] transition-opacity hover:opacity-60">
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-label={open ? `Close quick add for ${product.name}` : `Quick add ${product.name}`} className="-mt-2 grid size-11 shrink-0 place-items-center text-[#1A1A1A] transition-opacity hover:opacity-60">
           <PlusMinus open={open} />
         </button>
       </div>
@@ -227,8 +228,8 @@ export function SelectedPieces() {
 
         <div ref={scroller} onScroll={onRowScroll} className={`mt-4 md:mt-7 ${reduce ? "no-scrollbar snap-x snap-mandatory overflow-x-auto overscroll-x-contain" : ""}`} style={reduce ? { scrollPaddingInline: "var(--pad)" } : undefined}>
           <motion.div ref={track} className="flex w-max items-start will-change-transform" style={{ gap: "var(--gap)", paddingInline: "var(--pad)", transform: reduce ? undefined : transform }}>
-            {products.map((pr, i) => (
-              <Card key={pr.key} product={pr} priority={i < 4} open={openKey === pr.key} onToggle={() => setOpenKey((k) => (k === pr.key ? null : pr.key))} onClose={() => setOpenKey(null)} />
+            {products.map((pr) => (
+              <Card key={pr.key} product={pr} open={openKey === pr.key} onToggle={() => setOpenKey((k) => (k === pr.key ? null : pr.key))} onClose={() => setOpenKey(null)} />
             ))}
           </motion.div>
         </div>

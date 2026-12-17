@@ -19,9 +19,12 @@ export function AboutHero() {
   const hY = useTransform(p, [0, 1], ["0vh", "-10vh"]);
   const portraitY = useTransform(p, [0, 1], ["0vh", "5vh"]);
   const sideY = useTransform(p, [0, 1], ["0vh", "-6vh"]);
-  const par = (y: typeof hY) => (reduce ? undefined : { y });
-  const enter = (from: object, delay: number) =>
-    reduce ? {} : { initial: { opacity: 0, ...from }, animate: { opacity: 1, x: 0, y: 0 }, transition: { duration: 1.1, ease: EASE, delay } };
+  const par = (y: typeof hY) => ({ y: reduce ? 0 : y });
+  const enter = (from: object, delay: number) => ({
+    initial: { opacity: 0, ...from },
+    animate: { opacity: 1, x: 0, y: 0 },
+    transition: { duration: reduce ? 0 : 1.1, ease: EASE, delay: reduce ? 0 : delay },
+  });
 
   return (
     <section ref={ref} aria-labelledby="about-h" className="relative overflow-x-clip bg-white pt-20 md:pt-28">
@@ -30,7 +33,7 @@ export function AboutHero() {
         <motion.div style={par(hY)}>
           <motion.h1
             id="about-h"
-            {...(reduce ? {} : { initial: { opacity: 0, y: "-60%" }, animate: { opacity: 1, y: "0%" }, transition: { duration: 1, ease: EASE, delay: 0.9 } })}
+            {...enter({ y: "-60%" }, 0.9)}
             className="h-display text-center text-[clamp(3rem,10.5vw,10rem)] text-ink"
           >
             Know Orhanza

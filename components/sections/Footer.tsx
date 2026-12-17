@@ -40,7 +40,6 @@ const groups: { title: string; links: { label: string; href: string; external?: 
     title: "Services",
     links: [
       { label: "Custom made", href: "/custom-made" },
-      { label: "Try on", href: "/try-on" },
       { label: "Home tailoring", href: "/#process", desktopOnly: true },
       { label: "Book a consultation", href: "/#book" },
     ],
@@ -86,7 +85,7 @@ function Newsletter({ className = "" }: { className?: string }) {
   return (
     <form onSubmit={subscribe} className={`flex items-end gap-4 border-b border-ink/40 pb-2 ${className}`}>
       <input name="email" type="email" required autoComplete="email" placeholder="Your email" className="min-w-0 flex-1 bg-transparent py-1.5 text-base outline-none placeholder:text-mute" />
-      <button disabled={state === "sending"} className="group flex shrink-0 items-center gap-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] md:text-sm md:normal-case md:tracking-normal">
+      <button disabled={state === "sending"} className="group flex min-h-11 shrink-0 items-center gap-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] md:text-sm md:normal-case md:tracking-normal">
         {state === "done" ? "Thank you" : state === "error" ? "Try again" : "Subscribe"}
         <span aria-hidden className="hidden h-px w-8 bg-ink transition-all duration-500 group-hover:w-14 md:block" />
       </button>
@@ -106,7 +105,7 @@ function Legal({ className = "" }: { className?: string }) {
 /** Phone footer: a normal (non-sticky) footer — wordmark first, then everything else stacked tightly beneath it. */
 function MobileFooter() {
   return (
-    <footer className="bg-white text-ink md:hidden">
+    <footer className="bg-white text-ink md:[@media(min-height:44rem)]:hidden">
       <p aria-hidden className="overflow-hidden whitespace-nowrap pt-8 text-center text-[19vw] font-extrabold uppercase leading-[0.85] tracking-[-0.06em] text-[#0B0B0D]">ORHANZA</p>
 
       <div className="container-x mt-6 border-t border-ink/10 pt-6">
@@ -121,7 +120,7 @@ function MobileFooter() {
             <div key={g.title}>
               <p className="label-micro text-slate">{g.title}</p>
               <ul className="mt-2.5">
-                {g.links.filter((l) => !l.desktopOnly).map((l) => <li key={l.label}><FooterLink link={l} className="block py-1.5 text-[15px] text-ink/80 active:text-ink" /></li>)}
+                {g.links.filter((l) => !l.desktopOnly).map((l) => <li key={l.label}><FooterLink link={l} className="flex min-h-11 items-center text-[15px] text-ink/80 active:text-ink" /></li>)}
               </ul>
             </div>
           ))}
@@ -153,7 +152,7 @@ function DesktopFooter() {
   const color = useTransform(p, [0, 0.7, 1], ["#C9C9CB", "#6B6B70", "#0B0B0D"]);
 
   return (
-    <footer ref={ref} className="relative hidden h-[100svh] bg-white md:block" style={{ clipPath: "inset(0)" }}>
+    <footer ref={ref} className="relative hidden h-[100svh] bg-white md:[@media(min-height:44rem)]:block" style={{ clipPath: "inset(0)" }}>
       <div className="fixed bottom-0 left-0 flex h-[100svh] w-full flex-col overflow-hidden bg-white text-ink">
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <motion.p aria-hidden style={{ scale, y, color }} className="absolute inset-x-0 bottom-0 origin-bottom whitespace-nowrap text-center text-[min(20vw,27svh)] font-extrabold uppercase leading-[0.8] tracking-[-0.06em]">

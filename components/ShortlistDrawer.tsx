@@ -14,9 +14,16 @@ export function ShortlistDrawer() {
   const lenis = useLenis();
 
   useEffect(() => {
-    if (!lenis) return;
-    open ? lenis.stop() : lenis.start();
-    return () => lenis.start();
+    if (!open) return;
+    if (lenis) {
+      lenis.stop();
+      return () => lenis.start();
+    }
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
   }, [open, lenis]);
 
   const products = items.map(resolveSaved).filter(Boolean) as Saved[];
@@ -41,14 +48,14 @@ export function ShortlistDrawer() {
             exit={{ x: "100%" }}
             transition={{ type: "spring", stiffness: 260, damping: 32 }}
           >
-            <div className="flex items-center justify-between border-b border-charcoal/10 px-6 py-5">
+            <div className="flex shrink-0 items-center justify-between border-b border-charcoal/10 px-5 py-2 sm:py-4">
               <h2 className="text-2xl font-bold tracking-[-0.03em]">
                 Your Shortlist <span className="ml-1 text-sm font-medium text-slate">{products.length}</span>
               </h2>
-              <button onClick={() => setOpen(false)} aria-label="Close" className="text-xl">✕</button>
+              <button onClick={() => setOpen(false)} aria-label="Close" className="grid size-11 place-items-center text-xl">✕</button>
             </div>
 
-            <div data-lenis-prevent className="flex-1 overflow-y-auto px-6 py-4">
+            <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-2">
               {products.length === 0 ? (
                 <p className="mt-10 text-center text-slate">Your shortlist is empty.<br />Save pieces you’d like to discuss at your consultation.</p>
               ) : (
@@ -66,7 +73,7 @@ export function ShortlistDrawer() {
                           style={{ objectPosition: p.position }}
                         />
                       </div>
-                      <div className="flex flex-1 flex-col justify-between">
+                      <div className="flex min-w-0 flex-1 flex-col justify-between [overflow-wrap:anywhere]">
                         <div>
                           <Link href={p.href} onClick={() => setOpen(false)} className="font-medium hover:underline">{p.name}</Link>
                           <p className="mt-1 text-sm text-slate">Made to measure</p>
@@ -77,7 +84,7 @@ export function ShortlistDrawer() {
                             </p>
                           )}
                         </div>
-                        <button onClick={() => remove(p.key)} className="self-start text-sm text-slate underline-offset-4 hover:underline">Remove</button>
+                        <button onClick={() => remove(p.key)} className="min-h-11 self-start text-sm text-slate underline-offset-4 hover:underline">Remove</button>
                       </div>
                     </li>
                   ))}
@@ -86,7 +93,7 @@ export function ShortlistDrawer() {
             </div>
 
             {products.length > 0 && (
-              <div className="space-y-3 border-t border-charcoal/10 p-6">
+              <div className="shrink-0 border-t border-charcoal/10 px-5 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                 <Link
                   href="/#book"
                   onClick={() => setOpen(false)}
@@ -94,7 +101,7 @@ export function ShortlistDrawer() {
                 >
                   Book a Consultation
                 </Link>
-                <button onClick={clear} className="w-full text-sm text-slate hover:underline">Clear shortlist</button>
+                <button onClick={clear} className="min-h-11 w-full text-sm text-slate hover:underline">Clear shortlist</button>
               </div>
             )}
           </motion.aside>

@@ -1150,26 +1150,26 @@ export function CustomMade({
       data-owner-studio={mode === "cms" ? "" : undefined}
       aria-label="Custom made suit configurator and Suit Studio atelier"
       aria-busy={!ready}
-      className="relative flex flex-col bg-white pt-14 md:h-dvh"
+      className="relative flex min-w-0 flex-col bg-white pt-14 md:h-dvh md:min-h-[22.5rem] md:data-owner-studio:min-h-[36rem]"
     >
       {/* Suit Studio Top Workspace Switcher Bar */}
-      <div className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 bg-white px-5 py-4 md:px-10 md:py-5">
+      <div className="z-30 flex flex-wrap items-center justify-between gap-2 border-b border-ink/12 bg-white px-4 py-2 studio-wide:px-10 studio-wide:py-5">
         <div className="flex flex-col gap-1">
           <h2 className="text-[clamp(1.5rem,2.6vw,2.25rem)] leading-tight text-ink">
             {mode === "cms" ? "Design studio" : "Custom made"}
           </h2>
-          <span className="hidden text-[10px] uppercase tracking-[0.2em] text-slate sm:inline">
+          <span className="hidden text-[10px] uppercase tracking-[0.2em] text-slate studio-wide:inline">
             {mode === "cms" ? "Designs and fabrics" : "Your cloth. Your silhouette. Your signature."}
           </span>
         </div>
 
         {mode === "preview" && (
-          <button type="button" onClick={() => setFitAdvisorOpen(true)} className="border border-ink/25 px-3 py-2 text-xs md:hidden">
+          <button type="button" onClick={() => setFitAdvisorOpen(true)} className="min-h-10 border border-ink/25 px-3 text-sm studio-wide:hidden">
             Fit advisor
           </button>
         )}
         {initialMode === "cms" && (
-          <nav aria-label="Suit Studio workspace" className="flex border border-ink/15 bg-ink/[0.03] p-0.5">
+          <nav aria-label="Suit Studio workspace" className="flex border border-ink/15 bg-ink/[0.03] p-0.5 max-md:w-full max-md:[&>button]:min-h-10 max-md:[&>button]:flex-1 max-md:[&>button]:px-1 max-md:[&>button]:tracking-wider">
             <button
               type="button"
               aria-pressed={mode === "preview"}
@@ -1239,6 +1239,8 @@ export function CustomMade({
         : "md:grid-cols-[minmax(0,1fr)_330px] lg:grid-cols-[minmax(0,1fr)_355px] xl:grid-cols-[minmax(0,1fr)_375px]"}`}>
         <div
           ref={studioStage}
+          data-preview={mode === "preview" ? "" : undefined}
+          data-editor-stage={mode === "cms" ? "" : undefined}
           onDragOver={editing ? event => event.preventDefault() : undefined}
           onDrop={editing ? event => {
             event.preventDefault();
@@ -1248,7 +1250,7 @@ export function CustomMade({
           className={`z-10 scroll-mt-14 md:relative md:top-0 md:h-full md:min-h-0 ${
             mode === "cms" ? (editing && draft?.silhouette && livePreview ? "sticky top-14 h-[36svh] min-h-56"
               : editing && draft?.imageUrl ? "relative h-[78svh] min-h-[30rem]" : "relative h-[32svh] min-h-56")
-              : view === "ghost" ? "sticky top-14 h-[48svh] min-h-80" : "sticky top-14 h-[48svh]"
+              : ""
           }`}
         >
           <Stage
@@ -1319,7 +1321,7 @@ export function CustomMade({
             <button
               type="button"
               onClick={() => setFitAdvisorOpen(true)}
-              className="absolute bottom-6 right-7 z-20 hidden cursor-pointer items-center gap-3 border border-ink/25 bg-white/90 px-3.5 py-2.5 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-ink backdrop-blur-sm transition-colors duration-300 hover:border-ink hover:bg-ink hover:text-ivory focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold md:flex"
+              className="absolute bottom-6 right-7 z-20 hidden cursor-pointer items-center gap-3 border border-ink/25 bg-white/90 px-3.5 py-2.5 text-left text-[10px] font-medium uppercase tracking-[0.16em] text-ink backdrop-blur-sm transition-colors duration-300 hover:border-ink hover:bg-ink hover:text-ivory focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold studio-wide:flex"
             >
               <span>Find your starting block</span>
               <span aria-hidden>→</span>
@@ -1527,7 +1529,7 @@ export function CustomMade({
             <p className="mt-2 text-[13px] text-slate">
               Your saved catalogue will stay unchanged.
             </p>
-            <div className="mt-6 flex justify-end gap-3">
+            <div className="mt-6 flex flex-col justify-end gap-3 sm:flex-row">
               <button
                 type="button"
                 onClick={() => discardResolverRef.current?.(false)}
@@ -1552,7 +1554,7 @@ export function CustomMade({
         <div
           role="status"
           aria-live="polite"
-          className={`pointer-events-none fixed left-1/2 z-[85] w-max max-w-[90vw] -translate-x-1/2 border border-ivory/15 bg-ink px-5 py-3 text-center text-[12px] tracking-[0.02em] text-ivory shadow-lg ${mode === "cms" ? "top-2" : "bottom-6"}`}
+          className={`pointer-events-none fixed left-1/2 z-[85] w-max max-w-[90vw] -translate-x-1/2 border border-ivory/15 bg-ink px-5 py-3 text-center text-[12px] tracking-[0.02em] text-ivory shadow-lg ${mode === "cms" ? "top-2" : "bottom-20 md:bottom-6"}`}
         >
           {toastMsg}
         </div>

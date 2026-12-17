@@ -8,10 +8,11 @@
  * Everything below works in "look units" `g` (0 … 15): look i occupies g ∈ [i, i+1].
  */
 import {
-  AnimatePresence, cubicBezier, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useTransform,
+  AnimatePresence, cubicBezier, motion, useMotionValue, useMotionValueEvent, useScroll, useTransform,
   type MotionValue,
 } from "motion/react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -191,18 +192,18 @@ function ReducedStage({ look, scene, cfg, mobile }: { look: Look; scene: "d" | "
 /* ─────────────── phones: one fixed card per look (description + both buttons always visible) ─────────────── */
 function MobileCard({ look }: { look: Look }) {
   return (
-    <div className="absolute inset-x-3 bottom-[76px] z-[7]">
+    <div className="absolute inset-x-3 bottom-[76px] z-[7] [@media(max-height:520px)_and_(orientation:landscape)]:left-[42%]">
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={look.id}
           initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-[22px] bg-white/90 p-5 shadow-[0_8px_30px_rgba(0,0,0,.08)] backdrop-blur-md"
+          className="bg-white/95 p-3 shadow-[0_8px_30px_rgba(0,0,0,.08)] min-[360px]:p-5 [@media(max-height:650px)]:!p-3"
         >
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em]" style={{ color: MUTE }}>{`${look.category} · Look ${String(look.id).padStart(2, "0")} of ${N}`}</p>
-          <h2 className="mt-1.5 text-[24px] font-bold leading-[1.1] tracking-[-0.03em]" style={{ color: INK }}>{look.name}</h2>
-          <p className="mt-2 text-[14px] leading-[1.5]" style={{ color: MUTE }}>{look.desc.join(" ")}</p>
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <h2 className="mt-1.5 text-2xl leading-[1.1] [@media(max-height:650px)]:text-lg" style={{ color: INK }}>{look.name}</h2>
+          <p className="mt-2 text-sm leading-[1.5] [@media(max-height:520px)]:hidden" style={{ color: MUTE }}>{look.desc.join(" ")}</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
             <a href={productHref(look.id)} className="flex h-11 items-center justify-center rounded-full text-[11px] font-semibold uppercase tracking-[0.12em] text-white" style={{ background: INK }}>View product</a>
             <a href="/#book" className="flex h-11 items-center justify-center rounded-full border text-[11px] font-semibold uppercase tracking-[0.12em]" style={{ borderColor: INK, color: INK }}>{look.cta}</a>
           </div>
@@ -214,7 +215,7 @@ function MobileCard({ look }: { look: Look }) {
 
 /* ─────────────── section ─────────────── */
 export function Lookbook({ initial = "men" }: { initial?: "men" | "women" }) {
-  const reduce = useReducedMotion();
+  const [reduce, setReduce] = useState(false);
   const lenis = useLenis();
   const router = useRouter();
   // When initialized for womenswear, lead with those looks before menswear.
@@ -229,12 +230,20 @@ export function Lookbook({ initial = "men" }: { initial?: "men" | "women" }) {
   const [scene, setScene] = useState<"d" | "h">("d");
 
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 767px)");
-    const on = () => setMobile(mq.matches);
+    const mq = window.matchMedia("(max-width: 767px), (max-height: 520px)");
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const on = () => {
+      setMobile(mq.matches);
+      setReduce(motionPreference.matches);
+    };
     on();
     mq.addEventListener("change", on);
+    motionPreference.addEventListener("change", on);
     setDebug(new URLSearchParams(window.location.search).get("debug") === "1");
-    return () => mq.removeEventListener("change", on);
+    return () => {
+      mq.removeEventListener("change", on);
+      motionPreference.removeEventListener("change", on);
+    };
   }, []);
 
   const base = mobile ? defaults.mobile : defaults.desktop;
@@ -260,7 +269,8 @@ export function Lookbook({ initial = "men" }: { initial?: "men" | "women" }) {
   const timer = useRef<number | undefined>(undefined);
   const px = useCallback((target: number) => {
     const top = (section.current?.getBoundingClientRect().top ?? 0) + window.scrollY;
-    return top + target * (SCREENS_PER_LOOK / 100) * window.innerHeight;
+    const distance = (section.current?.offsetHeight ?? 0) - window.innerHeight;
+    return top + target * distance / (N - 100 / SCREENS_PER_LOOK);
   }, []);
   useMotionValueEvent(g, "change", (v) => {
     window.clearTimeout(timer.current);
@@ -280,7 +290,7 @@ export function Lookbook({ initial = "men" }: { initial?: "men" | "women" }) {
     if (lenis) lenis.scrollTo(y, { duration: 2.4, easing: expoOut });
     else window.scrollTo({ top: y, behavior: reduce ? "auto" : "smooth" });
   };
-  const go = (dir: 1 | -1) => goTo(Math.round(g.get()) + dir);
+  const go = (dir: 1 | -1) => goTo(cur + dir);
 
   const win = [cur - 1, cur, cur + 1].filter((k) => k >= 0 && k < N);
   const ghost = list[ghostIdx];
@@ -291,7 +301,14 @@ export function Lookbook({ initial = "men" }: { initial?: "men" | "women" }) {
         {/* studio-floor fade */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1]" style={{ height: mobile ? "40%" : "28%", background: `linear-gradient(transparent, rgba(255,255,255,${mobile ? 0.92 : 0.7}))` }} />
 
-        {reduce ? (
+        {reduce && mobile ? (
+          <>
+            <div className="absolute inset-x-0 top-28 bottom-[min(50%,21rem)] [@media(max-height:520px)_and_(orientation:landscape)]:right-[58%] [@media(max-height:520px)_and_(orientation:landscape)]:bottom-[76px]">
+              <Image src={`/lookbook/${scene === "d" ? list[cur].product : list[cur].model}`} alt={list[cur].name} fill sizes="55vw" className="object-contain" />
+            </div>
+            <MobileCard look={list[cur]} />
+          </>
+        ) : reduce ? (
           <AnimatePresence initial={false}>
             <ReducedStage key={`${cur}-${scene}`} look={list[cur]} scene={scene} cfg={cfg} mobile={mobile} />
           </AnimatePresence>
@@ -300,28 +317,30 @@ export function Lookbook({ initial = "men" }: { initial?: "men" | "women" }) {
             <AnimatePresence initial={false}>
               <Ghost key={ghost.id} look={ghost} i={ghostIdx} g={g} cfg={cfg} ease={ease} />
             </AnimatePresence>
-            {win.map((i) => <LookFigures key={`f${i}`} look={list[i]} i={i} g={g} cfg={cfg} ease={ease} />)}
+            <div className={mobile ? "absolute inset-x-0 top-28 bottom-0 overflow-hidden" : "contents"}>
+              {win.map((i) => <LookFigures key={`f${i}`} look={list[i]} i={i} g={g} cfg={cfg} ease={ease} />)}
+            </div>
             {mobile ? <MobileCard look={list[cur]} /> : win.map((i) => <LookText key={`t${i}`} look={list[i]} i={i} g={g} cfg={cfg} ease={ease} mobile={mobile} />)}
           </>
         )}
 
         {/* persistent UI */}
-        <nav aria-label="Filter by men or women" className="absolute left-4 top-[76px] z-10 flex items-baseline gap-4 font-bold tracking-[-0.04em] md:left-8 md:top-[80px] md:gap-6" style={{ fontSize: mobile ? 22 : 32 }}>
+        <nav aria-label="Filter by men or women" className="absolute left-4 top-16 z-10 flex items-baseline gap-3 bg-white/95 px-2 font-medium tracking-[-0.04em] md:left-8 md:top-20 md:gap-6 [@media(max-height:520px)]:!top-16" style={{ fontSize: mobile ? 18 : 32 }}>
           {(womenFirst ? ([["Women", 0], ["Men", N - MEN_COUNT]] as const) : ([["Men", 0], ["Women", MEN_COUNT]] as const)).map(([label, k]) => {
             const on = (k === 0) === (cur < (womenFirst ? N - MEN_COUNT : MEN_COUNT));
             return (
-              <button key={label} type="button" onClick={() => (label.toLowerCase() === initial ? goTo(k) : router.push(`/collections/${label.toLowerCase()}`))} aria-pressed={on} className="relative pb-1 transition-colors duration-[900ms]" style={{ color: on ? INK : "rgba(0,0,0,.28)" }}>
+              <button key={label} type="button" onClick={() => (label.toLowerCase() === initial ? goTo(k) : router.push(`/collections/${label.toLowerCase()}`))} aria-pressed={on} className="relative min-h-11 transition-colors duration-300" style={{ color: on ? INK : MUTE }}>
                 {label}
                 <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-black transition-transform duration-[900ms]" style={{ transform: `scaleX(${on ? 1 : 0})` }} />
               </button>
             );
           })}
         </nav>
-        <div className="absolute right-4 top-[76px] z-10 flex items-center gap-2 md:right-8 md:top-[80px] md:gap-3" style={{ color: INK }}>
-          <span className="pointer-events-none text-[11px] tracking-[0.18em]" style={{ color: MUTE }}>{String(cur + 1).padStart(2, "0")} / {N}</span>
+        <div className="absolute right-4 top-16 z-10 flex items-center gap-2 md:right-8 md:top-20 md:gap-3 [@media(max-height:520px)]:!top-16" style={{ color: INK }}>
+          <span className="pointer-events-none hidden text-[11px] tracking-[0.18em] md:inline" style={{ color: MUTE }}>{String(cur + 1).padStart(2, "0")} / {N}</span>
           <Link
             href="/custom-made"
-            className="flex h-9 items-center rounded-full border px-3.5 text-[10px] font-semibold uppercase tracking-[0.14em] transition-colors hover:bg-black hover:text-white md:h-11 md:px-5 md:text-[11px]"
+            className="flex h-11 items-center border px-3 text-[10px] font-semibold uppercase tracking-[0.14em] transition-colors hover:bg-black hover:text-white md:px-5 md:text-[11px]"
             style={{ borderColor: "rgba(0,0,0,.25)", color: INK, background: "rgba(255,255,255,.8)" }}
           >
             Custom made <span aria-hidden className="ml-1.5">→</span>
@@ -332,7 +351,7 @@ export function Lookbook({ initial = "men" }: { initial?: "men" | "women" }) {
             type="button"
             onClick={() => { const k = lookKey(list[cur].id); const added = !has(k); toggle(k); if (added) show(); }}
             aria-pressed={has(lookKey(list[cur].id))}
-            className="h-10 rounded-full border px-4 text-[10px] font-semibold uppercase tracking-[0.14em] transition-colors hover:bg-black hover:text-white md:h-11 md:px-5 md:text-[11px]"
+            className="h-11 border px-4 text-[10px] font-semibold uppercase tracking-[0.14em] transition-colors hover:bg-black hover:text-white md:px-5 md:text-[11px]"
             style={{ borderColor: "rgba(0,0,0,.25)", color: INK, background: has(lookKey(list[cur].id)) ? "rgba(0,0,0,.06)" : "rgba(255,255,255,.8)" }}
           >
             {has(lookKey(list[cur].id)) ? "Shortlisted ✓" : <><span className="md:hidden">Shortlist</span><span className="hidden md:inline">Add to shortlist</span></>}

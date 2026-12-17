@@ -2,7 +2,6 @@ import Link from "next/link";
 
 const categories = [
   { label: "Shop", href: "/shop" },
-  { label: "Try On", href: "/try-on" },
   { label: "Custom Made", href: "/custom-made" },
   { label: "About", href: "/about" },
   { label: "Book a Consultation", href: "/contact" },
@@ -10,7 +9,7 @@ const categories = [
 
 export function EditorialHero() {
   return (
-    <section aria-label="ORHANZA menswear" className="relative h-screen min-h-[650px] w-full overflow-hidden">
+    <section aria-label="ORHANZA menswear" className="relative h-svh min-h-80 w-full overflow-hidden">
       <video
         aria-hidden="true"
         autoPlay
@@ -26,12 +25,12 @@ export function EditorialHero() {
       </video>
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-black/70 via-black/20 to-transparent" />
 
-      <nav aria-label="Shop by category" className="group absolute bottom-10 left-6 z-10 flex flex-col md:bottom-12 md:left-8">
+      <nav aria-label="Shop by category" className="group absolute bottom-[clamp(1rem,5svh,3rem)] left-6 z-10 flex flex-col items-start md:left-8">
         {categories.map((category) => (
           <Link
             key={category.label}
             href={category.href}
-            className="origin-left text-lg font-semibold leading-[1.45] tracking-[-0.01em] text-white transition-[opacity,transform] duration-300 ease-out group-hover:opacity-60 hover:!scale-[1.08] hover:!opacity-100 focus-visible:scale-[1.08] md:text-[22px]"
+            className="flex min-h-11 origin-left items-center text-lg font-semibold leading-[1.45] tracking-[-0.01em] text-white transition-[opacity,transform] duration-300 ease-out group-hover:opacity-60 hover:!scale-[1.08] hover:!opacity-100 focus-visible:scale-[1.08] md:text-[22px] [@media(hover:hover)]:min-h-0"
           >
             {category.label}
           </Link>

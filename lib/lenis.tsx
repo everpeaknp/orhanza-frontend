@@ -53,7 +53,8 @@ export function SmoothScroll({ children }: { children: ReactNode }) {
       const el = document.querySelector<HTMLElement>(url.hash);
       if (!el) return;
       e.preventDefault();
-      lenis.scrollTo(el, { offset: -72, duration: 1.6, force: true });
+      // Closing a drawer restarts Lenis and cancels any animation still in progress.
+      lenis.scrollTo(el, { offset: -72, duration: 1.6, immediate: lenis.isStopped, force: true });
       window.history.pushState(null, "", url.hash);
     };
     document.addEventListener("click", onClick, true);

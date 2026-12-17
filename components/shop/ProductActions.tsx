@@ -10,8 +10,9 @@ const fits = ["Slim", "Regular", "Classic"];
 export function ProductActions({ itemKey, gender }: { itemKey: string; gender: "men" | "women" }) {
   const { has, toggle, show, productPreferences, setProductPreference } = useShortlist();
   const preference = productPreferences[itemKey] ?? "Regular";
-  const [fit, selectedSize] = preference.split(" · EU ");
-  const sizes = gender === "men" ? [44, 46, 48, 50, 52, 54, 56] : [34, 36, 38, 40, 42, 44, 46];
+  const [fit, sizeLabel] = preference.split(" · ");
+  const selectedSize = sizeLabel?.replace(/^EU /, "");
+  const sizes = gender === "men" ? [44, 46, 48, 50, 52, 54, 56, 58, 60] : [34, 36, 38, 40, 42, 44, 46];
   const saved = has(itemKey);
   // phones: once the inline buttons have scrolled away, keep the two actions in a bar pinned to the bottom
   const actions = useRef<HTMLDivElement>(null);
@@ -30,9 +31,9 @@ export function ProductActions({ itemKey, gender }: { itemKey: string; gender: "
     <div className="mt-6 space-y-6">
       <div>
         <p className="eyebrow text-slate">Preferred fit</p>
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 grid grid-cols-3 gap-2 sm:flex">
           {fits.map((f) => (
-            <button key={f} onClick={() => setProductPreference(itemKey, selectedSize ? `${f} · EU ${selectedSize}` : f)} aria-pressed={fit === f} className={`rounded-[10px] border px-5 py-2.5 text-sm transition-colors ${fit === f ? "border-charcoal bg-charcoal text-ivory" : "border-charcoal/20 hover:border-charcoal"}`}>
+            <button key={f} onClick={() => setProductPreference(itemKey, sizeLabel ? `${f} · ${sizeLabel}` : f)} aria-pressed={fit === f} className={`min-h-11 border px-2 py-2.5 text-sm transition-colors sm:px-5 ${fit === f ? "border-charcoal bg-charcoal text-ivory" : "border-charcoal/20 hover:border-charcoal"}`}>
               {f}
             </button>
           ))}
@@ -42,6 +43,7 @@ export function ProductActions({ itemKey, gender }: { itemKey: string; gender: "
 
       <fieldset>
         <legend className="eyebrow text-slate">Preferred size (EU)</legend>
+        {sizeLabel && !sizeLabel.startsWith("EU ") && <p className="mt-2 text-sm">Shortlist size · {sizeLabel}</p>}
         <div className="mt-3 flex flex-wrap gap-2">
           {sizes.map(size => (
             <button key={size} type="button" aria-label={`EU size ${size}`} aria-pressed={selectedSize === String(size)} onClick={() => setProductPreference(itemKey, `${fit} · EU ${size}`)} className={`min-h-11 min-w-11 border px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal ${selectedSize === String(size) ? "border-charcoal bg-charcoal text-ivory" : "border-charcoal/20 hover:border-charcoal"}`}>
@@ -62,7 +64,7 @@ export function ProductActions({ itemKey, gender }: { itemKey: string; gender: "
 
       {mounted && createPortal(
         <div inert={!stuck} aria-hidden={!stuck} className={`fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t border-black/10 bg-white/95 px-[1.1rem] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur transition-transform duration-500 ease-out lg:hidden ${stuck ? "translate-y-0" : "translate-y-full"}`}>
-          <button onClick={() => { toggle(itemKey); if (!saved) show(); }} className="btn h-12 flex-1 bg-charcoal text-ivory">{saved ? "Remove" : "Add to shortlist"}</button>
+          <button onClick={() => { toggle(itemKey); if (!saved) show(); }} className="btn min-h-12 flex-[2] bg-charcoal !px-2 text-ivory">{saved ? "Remove" : "Add to shortlist"}</button>
           <Link href="/#book" className="btn btn-outline h-12 flex-1">Book</Link>
         </div>
       , document.body)}

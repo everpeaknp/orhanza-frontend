@@ -144,22 +144,22 @@ export function FitAdvisorDrawer({
             exit={{ x: "100%" }}
             transition={{ type: "spring", damping: 32, stiffness: 320 }}
           >
-            <header className="flex items-center justify-between border-b border-ink/12 px-6 py-4">
+            <header className="flex items-center justify-between border-b border-ink/12 px-4 py-2 sm:px-6 sm:py-4">
               <span className="text-[10px] font-medium uppercase tracking-[0.22em] text-slate">Orhanza Fit Advisor</span>
               <button type="button" onClick={onClose} aria-label="Close fit advisor" className="flex h-9 w-9 items-center justify-center text-slate transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-gold">
                 <Icon name="close" />
               </button>
             </header>
 
-            <div className="border-b border-ink/12 px-6 pb-4 pt-4">
-              <div className="flex items-center gap-3 rounded border border-ink/10 bg-white p-3">
+            <div className="border-b border-ink/12 px-4 py-3 sm:px-6 sm:py-4">
+              <div className="flex items-center gap-3 rounded border border-ink/10 bg-white p-3 [@media(max-height:640px)]:hidden">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center bg-ink text-[10px] font-semibold tracking-widest text-gold">ORH</div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{commission.title}</p>
                   <p className="truncate text-xs text-slate">{commission.subtitle}</p>
                 </div>
               </div>
-              <div className="mt-4 grid grid-cols-3 gap-1.5" aria-hidden="true">
+              <div className="mt-4 grid grid-cols-3 gap-1.5 [@media(max-height:640px)]:mt-0" aria-hidden="true">
                 {[1, 2, 3].map((index) => <div key={index} className={`h-[3px] rounded-full ${step >= index ? "bg-ink" : "bg-ink/12"}`} />)}
               </div>
               <p className="mt-2 text-[10px] font-medium text-slate" aria-live="polite">
@@ -167,7 +167,7 @@ export function FitAdvisorDrawer({
               </p>
             </div>
 
-            <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+            <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6">
               <AnimatePresence mode="wait">
                 {step === 1 && (
                   <motion.div key="measurements" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.18 }} className="space-y-6 pt-5">
@@ -184,7 +184,7 @@ export function FitAdvisorDrawer({
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-2 sm:gap-4">
                       <BodySilhouette category={category} heightCm={heightCm} weightKg={weightKg} shoulders={shoulders} waist={waist} />
                       <div className="min-w-0 flex-1 space-y-5">
                         <div>
@@ -295,7 +295,7 @@ export function FitAdvisorDrawer({
               </AnimatePresence>
             </div>
 
-            <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-ink/12 bg-white p-4 sm:p-5">
+            <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-ink/12 bg-white px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-[375px]:[&_button]:px-3 sm:px-5 sm:pt-5">
               {step > 1 ? (
                 <button type="button" onClick={() => setStep((current) => (current === 3 ? 2 : 1))} className="inline-flex h-11 cursor-pointer items-center gap-2 border border-ink/20 px-4 text-[11px] font-medium uppercase tracking-[0.14em] hover:border-ink">
                   <Icon name="back" /> Back

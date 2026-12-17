@@ -1,6 +1,6 @@
 "use client";
 
-import { Brush, Eraser, PenTool, Redo2, Undo2, WandSparkles } from "lucide-react";
+import { Brush, Columns2, Download, Eraser, PenTool, Redo2, Undo2, WandSparkles, ZoomIn, ZoomOut } from "lucide-react";
 import { motion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
@@ -337,15 +337,15 @@ export function Stage({
 
   // ── CUSTOMER PREVIEW STAGE ──
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden border-b border-ink/10 bg-[#F4F4F4] select-none md:border-b-0 md:border-r">
-      {/* Keep garment tabs and preview tools in separate rows until the stage has room for both. */}
-      <div className="pointer-events-none relative z-20 mx-3 mt-2.5 flex flex-col items-stretch gap-1.5 md:mx-6 md:mt-5 md:gap-3 lg:flex-row lg:items-start lg:justify-between">
+    <div className="relative flex h-full w-full flex-col overflow-hidden border-b border-ink/10 bg-[#F4F4F4] select-none studio-wide:border-b-0 studio-wide:border-r">
+      {/* Compact screens keep the inspection tools beside the garment. */}
+      <div className="pointer-events-none z-20 mx-2 mt-2 flex flex-col items-stretch gap-1.5 studio-wide:relative studio-wide:mx-6 studio-wide:mt-5 studio-wide:gap-3 studio-wide:lg:flex-row studio-wide:lg:items-start studio-wide:lg:justify-between">
         {cataloguePreview ? (
-          <h3 className="min-w-0 truncate text-base font-medium md:py-1">{focusedTemplate.name}</h3>
+          <h3 className="min-w-0 truncate text-base font-medium studio-wide:py-1">{focusedTemplate.name}</h3>
         ) : <div
           role="tablist"
           aria-label="Select garment view"
-          className="no-scrollbar pointer-events-auto flex w-full max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm [&>button]:shrink-0 max-sm:[&>button]:px-1 max-sm:[&>button]:tracking-normal lg:w-auto lg:flex-wrap lg:overflow-visible"
+          className="no-scrollbar pointer-events-auto flex w-full max-w-full items-center gap-0.5 overflow-x-auto border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm [&>button]:shrink-0 studio-compact:[&>button]:min-h-10 studio-compact:[&>button]:grow studio-compact:[&>button]:px-1 studio-compact:[&>button]:text-[clamp(11px,3.2vw,14px)] studio-compact:[&>button]:font-medium studio-compact:[&>button]:tracking-normal studio-compact:[&>button]:normal-case studio-wide:lg:w-auto studio-wide:lg:flex-wrap studio-wide:lg:overflow-visible"
         >
           <button
             type="button"
@@ -354,7 +354,7 @@ export function Stage({
             onClick={() => onView("ensemble")}
             className={pillClass(effectiveView === "ensemble")}
           >
-            All ({activePieces.length})
+            All<span className="max-[360px]:sr-only"> ({activePieces.length})</span>
           </button>
 
           {ICON_PIECE_ORDER.map((k) => {
@@ -369,7 +369,7 @@ export function Stage({
                 className={pillClass(on)}
               >
                 {PIECE_TITLE[k]}
-                {!pieces[k] && <span className="ml-1 hidden opacity-45 sm:inline">·</span>}
+                {!pieces[k] && <span className="ml-1 hidden opacity-45 studio-wide:inline">·</span>}
               </button>
             );
           })}
@@ -377,16 +377,17 @@ export function Stage({
           <button
             type="button"
             role="tab"
+            aria-label="Ghost model"
             aria-selected={effectiveView === "ghost"}
             onClick={() => onView("ghost")}
             className={pillClass(effectiveView === "ghost")}
           >
-            Ghost model
+            <span className="studio-wide:hidden">Model</span><span className="hidden studio-wide:inline">Ghost model</span>
           </button>
         </div>}
 
         {/* Top-right: Suit Studio inspection tools (View original photo, Zoom details, Download preview) */}
-        <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm lg:ml-0">
+        <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm studio-compact:absolute studio-compact:top-1/2 studio-compact:right-2 studio-compact:-translate-y-1/2 studio-compact:flex-col studio-compact:[&>button]:grid studio-compact:[&>button]:size-10 studio-compact:[&>button]:place-items-center studio-wide:lg:ml-0">
         <button
           type="button"
           aria-pressed={original}
@@ -394,8 +395,9 @@ export function Stage({
           className={pillClass(original)}
           title={original ? "Return to fabric preview" : "View original photo"}
         >
-          <span className="hidden lg:inline">{original ? "Return to preview" : "Original photo"}</span>
-          <span className="lg:hidden">{original ? "Fabric" : "Original"}</span>
+          <span className="hidden studio-wide:lg:inline">{original ? "Return to preview" : "Original photo"}</span>
+          <span className="hidden studio-wide:inline studio-wide:lg:hidden">{original ? "Fabric" : "Original"}</span>
+          <Columns2 className="studio-wide:hidden" size={18} aria-hidden />
         </button>
         <button
           type="button"
@@ -404,7 +406,8 @@ export function Stage({
           className={pillClass(zoom)}
           title={zoom ? "Show full garment" : "Zoom details"}
         >
-          {zoom ? "100%" : "Zoom"}
+          <span className="hidden studio-wide:inline">{zoom ? "100%" : "Zoom"}</span>
+          {zoom ? <ZoomOut className="studio-wide:hidden" size={18} aria-hidden /> : <ZoomIn className="studio-wide:hidden" size={18} aria-hidden />}
         </button>
         <button
           type="button"
@@ -417,15 +420,16 @@ export function Stage({
           title={effectiveView === "ghost" ? "Download outfit as PNG" : `Download ${focusedTemplate.name} as PNG`}
           disabled={(effectiveView === "ensemble" || effectiveView === "ghost") && !activePieces.length}
         >
-          PNG ↓
+          <span className="hidden studio-wide:inline">PNG ↓</span>
+          <Download className="studio-wide:hidden" size={18} aria-hidden />
         </button>
         </div>
       </div>
 
       {/* Center Canvas Stage */}
       <div
-        className={`flex min-h-0 flex-1 items-center justify-center px-3 pt-2 md:px-6 md:pt-4 ${
-          effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "design" ? "pb-3 md:pb-20" : "pb-28 md:pb-44"
+        className={`flex min-h-0 flex-1 items-center justify-center pr-16 pl-2 pt-2 studio-wide:px-6 studio-wide:pt-4 ${
+          effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "design" ? "pb-2 studio-wide:pb-20" : "pb-16 studio-wide:pb-44"
         }`}
       >
         {effectiveView === "ghost" ? (
@@ -445,13 +449,13 @@ export function Stage({
         ) : effectiveView === "ensemble" ? (
           <motion.div
             key="ensemble"
-            initial={reduce ? false : { opacity: 0 }}
+            initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: reduce ? 0 : 0.45, ease: SOFT }}
             role="group"
             aria-label="Selected garments"
-            className={`grid h-full w-full max-w-6xl gap-2 md:gap-4 ${
-              activePieces.length === 4 ? "grid-cols-2 grid-rows-2 xl:grid-cols-4 xl:grid-rows-1"
+            className={`grid h-full w-full max-w-6xl gap-2 studio-wide:gap-4 ${
+              activePieces.length === 4 ? "grid-cols-4 studio-wide:max-xl:grid-cols-2 studio-wide:max-xl:grid-rows-2"
                 : activePieces.length === 3 ? "grid-cols-3"
                 : activePieces.length === 2 ? "grid-cols-2" : "grid-cols-1"
             }`}
@@ -481,25 +485,29 @@ export function Stage({
                       className={`max-h-full max-w-full object-contain transition-transform duration-300 ${zoom ? "scale-150" : "group-hover:scale-[1.03]"}`}
                     />
                   </button>
-                  <div className={`mt-1 w-full max-w-56 border-t pt-1 text-center md:mt-3 md:pt-2 ${currentPiece === k ? "border-ink" : "border-ink/15"}`}>
-                    <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-slate md:text-xs">{PIECE_TITLE[k]}</span>
-                    <select
-                      aria-label={`${PIECE_TITLE[k]} style`}
-                      value={tmpl.id}
-                      onChange={(e) => onSelectStyle?.(k, e.target.value, true)}
-                      className="max-w-full cursor-pointer truncate bg-transparent text-center text-xs font-medium text-ink md:my-1 md:text-base"
-                    >
-                      {garmentsFor(k, savedDesigns).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-                    </select>
+                  <div className={`@container mt-1 w-full max-w-56 border-t pt-1 text-center studio-wide:mt-3 studio-wide:pt-2 ${currentPiece === k ? "border-ink" : "border-ink/15"}`}>
+                    <span className="block truncate text-[11px] font-semibold text-slate studio-wide:text-xs studio-wide:uppercase studio-wide:tracking-[0.12em]">{PIECE_TITLE[k]}</span>
+                    <label className="relative block focus-within:outline-1 focus-within:outline-gold">
+                      <span aria-hidden className="hidden text-xs leading-8 @max-[7rem]:block">Style ▾</span>
+                      <select
+                        aria-label={`${PIECE_TITLE[k]} style`}
+                        value={tmpl.id}
+                        onChange={(e) => onSelectStyle?.(k, e.target.value, true)}
+                        className="max-w-full cursor-pointer truncate bg-transparent text-center text-xs font-medium text-ink @max-[7rem]:absolute @max-[7rem]:inset-0 @max-[7rem]:opacity-0 studio-compact:min-h-8 studio-wide:my-1 studio-wide:text-base"
+                      >
+                        {garmentsFor(k, savedDesigns).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                      </select>
+                    </label>
                     <button
                       type="button"
                       aria-label={`Edit ${PIECE_TITLE[k]} fabric, ${cloth.name}`}
                       aria-pressed={k === currentPiece}
                       onClick={() => onTarget(k)}
-                      className="mx-auto flex max-w-full cursor-pointer items-center justify-center gap-1.5 text-[11px] text-slate hover:underline md:text-sm"
+                      className="mx-auto flex max-w-full cursor-pointer items-center justify-center gap-1.5 text-[11px] text-slate hover:underline studio-compact:min-h-8 studio-wide:text-sm"
                     >
-                      <span aria-hidden className="size-3 shrink-0 border border-ink/10 bg-cover md:size-4" style={{ backgroundColor: cloth.hex, backgroundImage: `url("${cloth.thumb}")` }} />
-                      <span className="truncate">{cloth.name}</span>
+                      <span aria-hidden className="size-3 shrink-0 border border-ink/10 bg-cover studio-wide:size-4" style={{ backgroundColor: cloth.hex, backgroundImage: `url("${cloth.thumb}")` }} />
+                      <span className="truncate @max-[7rem]:hidden">{cloth.name}</span>
+                      <span className="hidden @max-[7rem]:inline">Cloth</span>
                     </button>
                   </div>
                 </div>
@@ -509,7 +517,7 @@ export function Stage({
         ) : (
           <motion.div
             key={`${effectiveView}-${focusedTemplate.id}-${focusedTemplate.revision ?? 0}`}
-            initial={reduce ? false : { opacity: 0, y: 6 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0, scale: zoom ? 1.55 : 1 }}
             transition={{ duration: reduce ? 0 : 0.4, ease: SOFT }}
             style={{ transformOrigin: "50% 38%" }}
@@ -530,7 +538,7 @@ export function Stage({
       </div>
 
       {effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "design" && (
-        <div data-style-selector className="absolute bottom-2.5 left-1/2 z-20 flex w-max max-w-[95%] -translate-x-1/2 items-center justify-center gap-2 border border-ink/15 bg-white/95 p-2 shadow-sm backdrop-blur-sm md:bottom-16">
+        <div data-style-selector className="absolute bottom-1 left-1/2 z-20 flex w-max max-w-[95%] -translate-x-1/2 items-center justify-center gap-2 border border-ink/15 bg-white/95 p-1 shadow-sm backdrop-blur-sm studio-wide:bottom-16 studio-wide:p-2">
           <div role="group" aria-label={`${PIECE_TITLE[effectiveView]} styles`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto">
             {activePieceOptions.map((opt) => {
               const isSel = styles[effectiveView] === opt.id;
@@ -542,7 +550,7 @@ export function Stage({
                   aria-pressed={isSel}
                   title={`${opt.name} — ${opt.detail}`}
                   onClick={() => onSelectStyle?.(effectiveView, opt.id)}
-                  className={`flex h-[78px] w-[70px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1 border px-1 py-1 text-center transition-colors lg:w-[144px] lg:flex-row lg:gap-2 lg:px-2 lg:py-2 ${
+                  className={`flex h-11 w-24 shrink-0 cursor-pointer items-center justify-center gap-1 border px-1 py-1 text-center transition-colors studio-wide:h-[78px] studio-wide:w-[70px] studio-wide:flex-col studio-wide:lg:w-[144px] studio-wide:lg:flex-row studio-wide:lg:gap-2 studio-wide:lg:px-2 studio-wide:lg:py-2 ${
                     isSel ? "border-ink bg-ink/[0.05]" : "border-ink/12 bg-white hover:border-ink/45"
                   }`}
                 >
@@ -550,9 +558,9 @@ export function Stage({
                     template={opt}
                     gender={gender}
                     alt=""
-                    className="h-10 w-8 shrink-0 bg-[#f7f7f7] object-contain lg:h-[60px] lg:w-12"
+                    className="h-8 w-6 shrink-0 bg-[#f7f7f7] object-contain studio-wide:h-10 studio-wide:w-8 studio-wide:lg:h-[60px] studio-wide:lg:w-12"
                   />
-                  <span className="line-clamp-2 min-w-0 w-full break-words text-[10px] font-medium leading-3 text-ink lg:line-clamp-3 lg:w-[70px] lg:text-xs lg:leading-4">{opt.name}</span>
+                  <span className="line-clamp-2 min-w-0 w-full break-words text-[10px] font-medium leading-3 text-ink studio-wide:lg:line-clamp-3 studio-wide:lg:w-[70px] studio-wide:lg:text-xs studio-wide:lg:leading-4">{opt.name}</span>
                 </button>
               );
             })}
@@ -564,7 +572,7 @@ export function Stage({
               aria-pressed={pieces[effectiveView]}
               onClick={() => onTogglePiece(effectiveView)}
               title={`${pieces[effectiveView] ? "Remove" : "Include"} ${PIECE_TITLE[effectiveView].toLowerCase()} in suit`}
-              className={`flex h-11 w-24 shrink-0 cursor-pointer items-center justify-center border px-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors lg:w-[116px] lg:text-xs ${
+              className={`flex h-11 w-20 shrink-0 cursor-pointer items-center justify-center border px-1 text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors studio-wide:w-24 studio-wide:px-2 studio-wide:lg:w-[116px] studio-wide:lg:text-xs ${
                 pieces[effectiveView]
                   ? "border-ink bg-ink text-ivory hover:bg-transparent hover:text-ink"
                   : "border-ink/35 bg-white text-ink hover:border-ink hover:bg-ink hover:text-ivory"
@@ -578,15 +586,15 @@ export function Stage({
 
       {/* Bottom-left editorial caption & CC BY 2.0 sample photo attribution */}
       <div
-        className={`absolute bottom-3 left-3 z-10 md:left-6 ${
-          effectiveView === "ensemble" || effectiveView === "ghost" ? "hidden" : "hidden lg:block lg:max-w-[26%]"
+        className={`absolute bottom-3 left-3 z-10 studio-wide:left-6 ${
+          effectiveView === "ensemble" || effectiveView === "ghost" ? "hidden" : "hidden studio-wide:lg:block studio-wide:lg:max-w-[26%]"
         }`}
         aria-live="polite"
       >
         <p className="pointer-events-none label-micro truncate text-slate">
           {fabric.category} · {effectiveView === "ensemble" ? "Ensemble" : focusedTemplate.name}
         </p>
-        <p className="pointer-events-none mt-0.5 truncate text-[14px] font-medium text-ink md:mt-1 md:text-[16px]">
+        <p className="pointer-events-none mt-0.5 truncate text-[14px] font-medium text-ink studio-wide:mt-1 studio-wide:text-[16px]">
           {fabric.name}
         </p>
         {effectiveView === "design" && <p className="pointer-events-none mt-0.5 hidden truncate text-sm text-slate xl:block">

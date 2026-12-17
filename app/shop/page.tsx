@@ -13,7 +13,7 @@ export default async function ShopPage({ searchParams }: Props) {
   const initial = await searchParams;
   return (
     <section className="container-x pb-14 pt-22 md:pb-24 md:pt-28" aria-labelledby="shop-h">
-      <header className="mb-10 border-b border-ink/10 pb-8 md:mb-12 md:pb-10">
+      <header className="mb-4 border-b border-ink/10 pb-5 md:mb-12 md:pb-10">
         <p className="mb-4 text-[10px] uppercase tracking-[0.22em] text-slate">The Orhanza wardrobe</p>
         <h1 id="shop-h" className="h-soft">Selected pieces</h1>
         <p className="mt-4 max-w-md text-sm leading-relaxed text-slate">Considered silhouettes, made to your measure. Explore tailoring for every occasion.</p>

@@ -99,7 +99,7 @@ export function FinishSheet({
             exit={reduce ? { opacity: 0 } : { x: "100%" }}
             transition={{ duration: d, ease: EASE_OUT }}
           >
-            <div className="flex items-center justify-between border-b border-ink/12 px-6 py-5">
+            <div className="flex items-center justify-between border-b border-ink/12 px-4 py-3 sm:px-6 sm:py-5">
               <h2 className="text-[24px] font-light tracking-[-0.02em] text-ink">Your commission</h2>
               <button
                 autoFocus
@@ -111,7 +111,7 @@ export function FinishSheet({
               </button>
             </div>
 
-            <div data-lenis-prevent className="flex-1 overflow-y-auto px-6 py-6">
+            <div data-lenis-prevent className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
               <p className="text-sm text-slate">{genderLabel(gender)} · {items.length} {items.length === 1 ? "piece" : "pieces"}</p>
               {activeStandaloneDesign && <p className="mt-1 text-xs text-slate">Design reference: {activeStandaloneDesign.name}</p>}
               <ul className="mt-3 divide-y divide-ink/12 border-y border-ink/12">
@@ -156,7 +156,7 @@ export function FinishSheet({
               )}
             </div>
 
-            <div className="space-y-3 border-t border-ink/12 p-6">
+            <div className="shrink-0 space-y-3 border-t border-ink/12 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 [@media(max-height:480px)]:[&>*]:py-3">
               <Link
                 href={`/contact?${config}#book`}
                 onClick={() => {

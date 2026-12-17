@@ -49,10 +49,15 @@ function Suffix({ children }: { children: React.ReactNode }) {
 function Place({ k, n, go, delay, duration, reduce }: { k: number; n: number; go: boolean; delay: number; duration: number; reduce: boolean }) {
   // unbounded "tick count" for this place: ones = n, tens = floor(n/10)… so 9 → 10 rolls the ones column on to 0 and the tens column on to 1
   const target = Math.floor(n / 10 ** k);
-  const pos = useMotionValue(reduce ? target : 0);
+  // The server and first client render must start at the same position.
+  const pos = useMotionValue(0);
   useEffect(() => {
+    if (reduce) {
+      pos.set(target);
+      return;
+    }
     if (!go) return;
-    const controls = animate(pos, target, { duration: reduce ? 0 : duration, delay: reduce ? 0 : delay, ease: EASE });
+    const controls = animate(pos, target, { duration, delay, ease: EASE });
     return () => controls.stop(); // retarget from wherever it is — rapid changes never stack
   }, [go, target, delay, duration, reduce, pos]);
   return <Column pos={pos} />;

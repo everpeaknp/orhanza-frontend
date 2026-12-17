@@ -220,7 +220,13 @@ export function Panel(props: {
   const [showSearch, setShowSearch] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   useEffect(() => {
-    scroller.current?.scrollTo({ top: 0 });
+    const panel = scroller.current;
+    if (!panel) return;
+    if (window.matchMedia("(min-width: 768px)").matches) {
+      panel.scrollTo({ top: 0 });
+    } else if (panel.getBoundingClientRect().top < parseFloat(getComputedStyle(panel).scrollMarginTop)) {
+      panel.scrollIntoView({ block: "start" });
+    }
   }, [activeStep]);
   const [finishError, setFinishError] = useState(false);
 
@@ -284,23 +290,23 @@ export function Panel(props: {
 
   const label = "text-[11px] font-semibold uppercase tracking-[0.2em] text-slate";
   const iconBtn =
-    "flex h-8 w-8 cursor-pointer items-center justify-center text-ink transition-colors duration-300 hover:bg-ink/5 aria-pressed:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
+    "flex size-11 cursor-pointer items-center justify-center text-ink transition-colors duration-300 hover:bg-ink/5 aria-pressed:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold md:size-8";
 
   return (
-    <div ref={scroller} className="relative bg-white text-ink md:h-full md:overflow-y-auto md:overscroll-contain">
+    <div ref={scroller} className="relative min-w-0 scroll-mt-[var(--steps-top)] bg-white text-ink md:h-full md:overflow-y-auto md:overscroll-contain">
       <div ref={inner}>
-        <div className="px-4 pb-32 pt-5 md:px-5 md:pb-10 md:pt-6">
+        <div className="px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-5 md:pb-10 md:pt-6">
           {/* Commission block: Men / Women */}
-          <div className="mb-4 flex items-center justify-between border-b border-ink/12 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 max-[360px]:[&>span]:sr-only md:mb-4 md:border-b md:border-ink/12 md:pb-3">
             <span className={label}>Commission</span>
-            <div role="group" aria-label="Commission cut" className="flex gap-4">
+            <div role="group" aria-label="Commission cut" className="flex gap-4 max-[360px]:w-full max-[360px]:justify-evenly">
               {(["men", "women"] as Gender[]).map((g) => (
                 <button
                   key={g}
                   type="button"
                   aria-pressed={gender === g}
                   onClick={() => onGender(g)}
-                  className={`cursor-pointer border-b pb-0.5 text-[10px] font-medium uppercase tracking-[0.2em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold ${
+                  className={`cursor-pointer border-b pb-0.5 text-[10px] font-medium uppercase tracking-[0.2em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold max-md:min-h-11 ${
                     gender === g ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
                   }`}
                 >
@@ -311,7 +317,7 @@ export function Panel(props: {
           </div>
 
           {/* Step-by-step progress bar */}
-          <nav aria-label="Customisation steps" className="sticky top-14 z-20 mb-5 grid grid-cols-4 border border-ink/15 bg-[#f7f7f7] p-1 shadow-[0_4px_12px_-8px_rgba(0,0,0,0.2)] md:top-0">
+          <nav aria-label="Customisation steps" className="sticky top-[var(--steps-top)] z-20 mb-2 grid grid-cols-4 border border-ink/15 bg-[#f7f7f7] p-1 shadow-[0_4px_12px_-8px_rgba(0,0,0,0.2)] md:top-0 md:mb-5">
             {(
               [
                 { step: 1, num: "01", title: "Cloth" },
@@ -327,36 +333,36 @@ export function Panel(props: {
                   type="button"
                   aria-current={current ? "step" : undefined}
                   onClick={() => setActiveStep(s.step)}
-                  className={`cursor-pointer py-2 text-center transition-colors ${
+                  className={`min-h-11 cursor-pointer py-2 text-center transition-colors ${
                     current ? "bg-ink text-ivory" : "text-slate hover:text-ink"
                   }`}
                 >
-                  <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] opacity-75">
+                  <span className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] opacity-75 md:block">
                     {s.num}
                   </span>
-                  <span className="block text-[12px] font-medium tracking-[0.04em]">{s.title}</span>
+                  <span className="block text-sm font-medium tracking-[0.04em] md:text-xs">{s.title}</span>
                 </button>
               );
             })}
           </nav>
 
           {(activeStep === 1 || activeStep === 4) && (
-            <div className="mb-4 border-b border-ink/10 pb-3">
+            <div className="mb-3 border-b border-ink/10 pb-2 md:mb-4 md:pb-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-ink">
+                <span className={`text-xs font-medium text-ink ${outfitView && activePieces.length > 1 ? "max-md:sr-only" : ""}`}>
                   Editing {view === "design" && standaloneDesign.standalone ? standaloneDesign.name : PIECE_TITLE[currentPiece]}
                 </span>
                 {activeStep === 1 && outfitView && activePieces.some((k) => pieceFabrics[k].slug !== selected) && (
-                  <button type="button" onClick={onMatchFabric} className="cursor-pointer text-xs underline underline-offset-2">
+                  <button type="button" onClick={onMatchFabric} className="cursor-pointer text-xs underline underline-offset-2 max-md:ml-auto max-md:min-h-10">
                     Apply cloth to all
                   </button>
                 )}
               </div>
               {outfitView && activePieces.length > 1 && (
-                <div role="group" aria-label="Choose garment to edit" className="mt-2 flex">
+                <div role="group" aria-label="Choose garment to edit" className={`flex md:mt-2 ${activePieces.length > 2 ? "max-md:[&_svg]:hidden" : ""}`}>
                   {activePieces.map((key) => (
                     <button key={key} type="button" aria-pressed={currentPiece === key} onClick={() => onTarget(key)}
-                      className="flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 py-1.5 text-[11px] text-slate underline-offset-4 transition-colors hover:text-ink focus-visible:underline aria-pressed:font-medium aria-pressed:text-ink aria-pressed:underline">
+                      className="flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 py-1.5 text-xs text-slate underline-offset-4 transition-colors hover:text-ink focus-visible:underline aria-pressed:font-medium aria-pressed:text-ink aria-pressed:underline max-md:min-h-11 md:flex-col md:text-[11px]">
                       <GarmentIcon piece={key} gender={gender} size={24} />
                       <span>{PIECE_TITLE[key]}</span>
                     </button>
@@ -385,7 +391,7 @@ export function Panel(props: {
                     : `${currentFabric.category} · ${formatNpr(currentFabric.priceNpr)}`}
                 </p>
               </div>
-              <div className="-mr-1 flex shrink-0 items-center">
+              <div className="flex shrink-0 items-center">
                 <button
                   type="button"
                   aria-label="Search fabrics"
@@ -425,7 +431,7 @@ export function Panel(props: {
                     type="button"
                     aria-pressed={category === c}
                     onClick={() => setCategory(c)}
-                    className={`cursor-pointer border-b pb-0.5 text-[11px] transition-colors duration-300 ${
+                    className={`cursor-pointer border-b pb-0.5 text-[11px] transition-colors duration-300 max-md:min-h-10 max-md:text-xs ${
                       category === c ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
                     }`}
                   >
@@ -555,7 +561,7 @@ export function Panel(props: {
                         aria-pressed={enabled}
                         aria-label={`${enabled ? "Remove" : "Add"} ${PIECE_TITLE[pieceKey].toLowerCase()}`}
                         onClick={() => togglePiece(pieceKey)}
-                        className={`h-8 shrink-0 cursor-pointer border px-2.5 text-[10px] font-medium uppercase tracking-[0.16em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
+                        className={`h-11 shrink-0 cursor-pointer border px-2.5 text-[10px] font-medium uppercase tracking-[0.16em] transition-colors duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold md:h-8 ${
                           enabled
                             ? "border-ink bg-ink text-ivory hover:bg-transparent hover:text-ink"
                             : "border-ink/35 text-ink hover:border-ink hover:bg-ink hover:text-ivory"
@@ -702,7 +708,7 @@ export function Panel(props: {
                       aria-pressed={included}
                       aria-label={`${included ? "Remove" : "Add"} ${title.toLowerCase()}`}
                       onClick={() => togglePiece(piece)}
-                      className={`h-9 w-20 cursor-pointer border text-[10px] font-semibold uppercase tracking-wider ${included ? "border-ink bg-ink text-ivory" : "border-ink/30 hover:border-ink"}`}
+                      className={`h-11 w-20 shrink-0 cursor-pointer border text-[10px] font-semibold uppercase tracking-wider md:h-9 ${included ? "border-ink bg-ink text-ivory" : "border-ink/30 hover:border-ink"}`}
                     >
                       {included ? "✓ In suit" : "+ Add"}
                     </button>
@@ -829,7 +835,7 @@ export function Panel(props: {
               </p>
               <p className="hidden text-[11.5px] text-slate md:block">{DELIVERY_TEXT}</p>
             </div>
-            <div className="text-right">
+            <div className="min-w-0 text-right">
               {finishError && (
                 <p role="alert" className="mb-1 text-[11.5px] text-slate">
                   Select at least one piece.
@@ -838,7 +844,7 @@ export function Panel(props: {
               <button
                 type="button"
                 onClick={finish}
-                className="h-10 cursor-pointer bg-ink px-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors duration-300 hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold"
+                className="min-h-11 cursor-pointer bg-ink px-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-ivory transition-colors duration-300 hover:bg-gold hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold md:min-h-10 md:px-5 md:tracking-[0.18em]"
               >
                 Review &amp; Finish
               </button>

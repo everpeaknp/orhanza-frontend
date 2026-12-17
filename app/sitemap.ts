@@ -7,7 +7,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: site.url, lastModified: now, priority: 1 },
     { url: `${site.url}/shop`, lastModified: now, priority: 0.9 },
-    { url: `${site.url}/try-on`, lastModified: now, priority: 0.8 },
     { url: `${site.url}/custom-made`, lastModified: now, priority: 0.8 },
     { url: `${site.url}/contact`, lastModified: now, priority: 0.8 },
     { url: `${site.url}/about`, lastModified: now, priority: 0.7 },

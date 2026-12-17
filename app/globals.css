@@ -26,12 +26,12 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; text-
 /* ── Mobile / touch base ── */
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 a, button, [role="button"], summary, label, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-img, video, canvas, svg { max-width: 100%; }
-/* iOS Safari zooms the page when a field under 16px is focused; keep form text at 16px on phones (utilities like text-5xl still win). */
 @layer base {
-  @media (max-width: 767px) {
-    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
-  }
+  img, video, canvas, svg { max-width: 100%; }
+}
+/* Keep text fields large enough to avoid focus zoom on iPhones in either orientation. */
+@media (pointer: coarse), (width < 48rem) {
+  input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"]), select, textarea { font-size: 1rem; }
 }
 /* tap targets: small text buttons/links keep their look but get a 44px hit area on touch screens */
 @media (pointer: coarse) {
@@ -104,7 +104,7 @@ html:has([data-owner-studio]) .cursor-circle { display: none; }
   .section-gap { margin-top: clamp(1.5rem, 6vw, 2.25rem); }
   .container-x { padding-inline: 1.1rem; }
   .label-micro { letter-spacing: 0.18em; }
-  .btn { padding: 0.9rem 1.35rem; font-size: 0.62rem; letter-spacing: 0.16em; }
+  .btn { min-height: 44px; padding: 0.9rem 1.15rem; font-size: 0.7rem; letter-spacing: 0.12em; line-height: 1.25; text-align: center; }
 }
 /* faint halftone grain over the hero photo */
 .halftone { background-image: radial-gradient(rgba(0,0,0,.55) 1px, transparent 1.2px); background-size: 4px 4px; mix-blend-mode: multiply; opacity: .28; }
@@ -115,7 +115,36 @@ html:has([data-owner-studio]) .cursor-circle { display: none; }
 /* Editorial serif (timeline headings, counters) — falls back gracefully if the font variable is missing */
 
 /* ── Custom Made configurator ── */
-body:has([data-custom-made]) footer { display: none; } /* the page is an app-like split view; the sticky footer reveal has no room here */
+/* Landscape phones have room for two columns but still need compact tools. */
+@custom-variant studio-wide (@media (width >= 48rem) and (height >= 40rem));
+@custom-variant studio-compact (@media (width < 48rem) or (height < 40rem));
+body:has([data-custom-made]) > footer { display: none; }
+/* Let the studio dialogs sit above the site navigation. */
+main:has([data-custom-made]) { z-index: auto; }
+@media (height < 33rem) {
+  [data-custom-made] [role="dialog"] { overflow-y: auto; }
+  [data-custom-made] [role="dialog"] [data-lenis-prevent] { min-height: 8rem; }
+}
+@media (width < 48rem) {
+  [data-custom-made] {
+    --preview-height: clamp(15.5rem, 40svh, 25rem);
+    --steps-top: calc(3.5rem + var(--preview-height));
+  }
+  [data-custom-made] [data-preview] {
+    position: sticky;
+    top: 3.5rem;
+    height: var(--preview-height);
+  }
+  /* Leave space for the controls when a phone is turned sideways. */
+  @media (height < 33rem) {
+    [data-custom-made] { --steps-top: 3.5rem; }
+    [data-custom-made] [data-preview], [data-owner-studio] [data-editor-stage] {
+      position: relative;
+      top: auto;
+    }
+    [data-owner-studio] [data-save-bar] { top: 3.5rem; }
+  }
+}
 .cm-button-colours { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid rgb(27 27 29 / .12); }
 .cm-button-option { border: 1px solid rgb(27 27 29 / .15); background: #fff; cursor: pointer; }
 .cm-button-option > span { display: block; font-size: 11px; line-height: 1.2; color: var(--color-ink); text-align: center; }

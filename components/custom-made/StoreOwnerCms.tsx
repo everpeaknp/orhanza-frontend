@@ -198,13 +198,13 @@ export function StoreOwnerCms({
         {/* ── SUB-TAB 1B: INTERACTIVE DESIGN TEMPLATE EDITOR FORM ── */}
         {section === "designs" && editing && draft && (
           <form onSubmit={onSaveDesign} noValidate className="cm-fade">
-            <div className={`sticky z-20 border-b border-ink/10 bg-white py-3 md:top-0 ${draft.silhouette && livePreview ? "top-[calc(3.5rem+max(36svh,14rem))]" : "top-14"}`}>
+            <div data-save-bar className={`sticky z-20 border-b border-ink/10 bg-white py-2 md:top-0 md:py-3 ${draft.silhouette && livePreview ? "top-[calc(3.5rem+max(36svh,14rem))]" : "top-14"}`}>
               <div className="flex items-center justify-between gap-2">
                 <button type="button" disabled={saving || brushActive} onClick={onBackToDesigns}
                   className="min-h-10 cursor-pointer text-sm text-slate hover:text-ink">← Designs</button>
-                <span className="text-xs text-slate">{dirty ? "Unsaved changes" : draft.id ? "Saved" : "New design"}</span>
+                <span className="text-center text-xs text-slate">{dirty ? "Unsaved changes" : draft.id ? "Saved" : "New design"}</span>
                 <button type="submit" disabled={saving || drawingOutline || brushActive || (!dirty && !!draft.id)}
-                  className="min-h-11 cursor-pointer bg-ink px-4 text-sm font-medium text-white hover:bg-ink/85 disabled:cursor-not-allowed disabled:opacity-45">
+                  className="min-h-11 shrink-0 cursor-pointer bg-ink px-2 text-sm font-medium text-white hover:bg-ink/85 disabled:cursor-not-allowed disabled:opacity-45 sm:px-4">
                   {uploadingPhoto ? "Loading photo…" : saving ? "Saving…" : draft.id ? "Save changes" : "Save design"}
                 </button>
               </div>
@@ -450,7 +450,7 @@ export function StoreOwnerCms({
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <input type="color" aria-label="Choose garment colour" value={currentFabric.hex} onChange={event => onChangeColour(event.target.value)} className="h-11 w-12 cursor-pointer border border-ink/20 bg-white p-1" />
               <input id="owner-colour" name="owner-colour" defaultValue={currentFabric.hex} placeholder="#000000 or rgb(0, 0, 0)" onInput={event => event.currentTarget.setCustomValidity("")} className="h-11 min-w-0 flex-1 border border-ink/20 px-3 text-base" />
-              <button type="submit" className="h-11 bg-ink px-4 text-sm text-white">Apply colour</button>
+              <button type="submit" className="h-11 bg-ink px-4 text-sm text-white max-sm:w-full">Apply colour</button>
             </div>
             {editing && !draft?.silhouette && <button type="button" disabled={!photoReady || drawingOutline || brushActive} aria-pressed={livePreview} onClick={onToggleLivePreview} className="mt-3 min-h-11 text-sm underline underline-offset-4 disabled:opacity-40">{livePreview ? "Return to marking areas" : "Preview colour on design"}</button>}
           </fieldset>
@@ -465,7 +465,7 @@ export function StoreOwnerCms({
               <p className="mt-2 text-sm leading-relaxed text-slate">Choose a photo of your fabric, enter its name and price, then select Save fabric. Use a clear, close-up photo so the weave or pattern is visible.</p>
               {editing && <p className="mt-2 text-sm text-slate">Upload a swatch to preview it on your design. Save the fabric and design separately as you work.</p>}
 
-              <div className="mt-2.5 flex items-center justify-between gap-4 border border-dashed border-ink/25 bg-ink/[0.02] p-3.5">
+              <div className="mt-2.5 flex flex-col justify-between gap-4 border border-dashed border-ink/25 bg-ink/[0.02] p-3.5 sm:max-md:flex-row sm:max-md:items-center xl:flex-row xl:items-center">
                 <div className="flex items-center gap-3">
                   {uploadedFabricDraft && (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -486,7 +486,7 @@ export function StoreOwnerCms({
                   type="button"
                   disabled={saving}
                   onClick={() => fabricFileRef.current?.click()}
-                  className="shrink-0 cursor-pointer border border-ink bg-white px-3.5 py-1.5 text-xs font-medium uppercase tracking-[0.16em] text-ink transition-colors hover:bg-ink hover:text-ivory disabled:opacity-45"
+                  className="min-h-11 shrink-0 cursor-pointer border border-ink bg-white px-3.5 py-1.5 text-xs font-medium uppercase tracking-[0.16em] text-ink transition-colors hover:bg-ink hover:text-ivory disabled:opacity-45"
                 >
                   {uploadedFabricDraft ? "Replace fabric" : "Upload fabric"}
                 </button>
@@ -594,7 +594,7 @@ export function StoreOwnerCms({
                   </p>
                 ) : (
                   savedFabrics.map((f) => (
-                    <div key={f.slug} className="flex items-center gap-3.5 border border-ink/15 bg-white p-2.5">
+                    <div key={f.slug} className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border border-ink/15 bg-white p-2.5">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={f.thumb}
@@ -607,7 +607,7 @@ export function StoreOwnerCms({
                           Repeat {f.repeat ?? 28} · {f.rotation ?? 0}°
                         </p>
                       </div>
-                      <div className="flex shrink-0 items-center gap-3">
+                      <div className="flex shrink-0 items-center justify-end gap-4 max-sm:w-full [&>button]:min-h-11">
                         <button
                           type="button"
                           onClick={() => onPreviewSavedFabric(f)}

@@ -13,7 +13,7 @@ export function Booking() {
   ].filter(Boolean) as { label: string; value: string; href: string }[];
 
   return (
-    <section id="book" className="container-x section-y" aria-labelledby="book-h">
+    <section id="book" className="container-x section-y motion-reduce:scroll-mt-14" aria-labelledby="book-h">
       <div className="grid gap-8 lg:grid-cols-[1fr_1.05fr] lg:gap-14">
         <Reveal className="flex flex-col justify-between gap-6 lg:gap-12">
           <div>

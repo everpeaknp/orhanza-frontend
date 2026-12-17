@@ -60,8 +60,8 @@ export const defaults = {
     snapMs: 150, snapDuration: 1.8,
   },
   mobile: {
-    giantH: 150, giantTop: -4, giantX: 30,
-    heroH: 110, heroTop: 0, heroX: 32, heroEnterX: 120,
+    giantH: 115, giantTop: -8, giantX: 30,
+    heroH: 85, heroTop: -5, heroX: 32, heroEnterX: 120,
     smallH: 45, smallRightX: 88, smallLeftX: 8, smallBackX: 10, smallFloor: 10,
     peekX: 112, peekScale: 0.7,
     giantExitX: -70, heroExitX: -60, smallExitX: -60, giantSpeed: 1.35,

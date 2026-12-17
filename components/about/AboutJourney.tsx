@@ -48,11 +48,11 @@ export function AboutJourney() {
                   onFocus={() => setActive(i)}
                   onClick={() => setActive(i)}
                   initial={false}
-                  animate={{ opacity: on ? 1 : 0.4, boxShadow: on ? "0 18px 40px -18px rgba(0,0,0,.2)" : "0 0 0 rgba(0,0,0,0)" }}
+                  animate={{ opacity: on ? 1 : 0.85, boxShadow: on ? "0 18px 40px -18px rgba(0,0,0,.2)" : "0 0 0 rgba(0,0,0,0)" }}
                   transition={{ duration: reduce ? 0 : 0.5, ease: EASE }}
                   className="flex cursor-default flex-col gap-1 rounded-[14px] border-b border-ink/10 bg-white px-4 py-4 outline-none md:flex-row md:items-center md:justify-between md:px-6 md:py-8"
                 >
-                  <motion.span animate={{ scale: on ? 1.3 : 1 }} transition={{ duration: reduce ? 0 : 0.5, ease: EASE }} className="origin-left text-[clamp(1.1rem,1.7vw,1.6rem)] font-semibold tracking-[-0.02em]">
+                  <motion.span animate={{ scale: on ? 1.3 : 1 }} transition={{ duration: reduce ? 0 : 0.5, ease: EASE }} className="self-start origin-left md:self-auto text-[clamp(1.1rem,1.7vw,1.6rem)] font-semibold tracking-[-0.02em]">
                     {m.label}
                   </motion.span>
                   <span className="text-[13px] leading-snug text-slate md:w-[26%]">{m.text}</span>

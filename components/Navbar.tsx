@@ -8,7 +8,6 @@ import { useShortlist } from "./ShortlistProvider";
 
 const primaryLinks = [
   { label: "Shop", href: "/shop" },
-  { label: "Try On", href: "/try-on" },
   { label: "Custom Made", href: "/custom-made" },
   { label: "About", href: "/about" },
   { label: "Book a Consultation", href: "/contact" },
@@ -22,11 +21,11 @@ export function Navbar() {
   const menuButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const updateScroll = () => setScrolled(pathname !== "/" || window.scrollY > 10);
+    const updateScroll = () => setScrolled(window.scrollY > 10);
     updateScroll();
     window.addEventListener("scroll", updateScroll, { passive: true });
     return () => window.removeEventListener("scroll", updateScroll);
-  }, [pathname]);
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -51,8 +50,8 @@ export function Navbar() {
   return (
     <>
       <header
-        className={`fixed left-0 right-0 top-0 z-50 grid h-14 grid-cols-3 items-center px-4 transition-colors duration-200 sm:px-5 md:px-8 ${
-          scrolled
+        className={`fixed left-0 right-0 top-0 z-50 grid h-14 grid-cols-[1fr_auto_1fr] items-center px-1.5 transition-colors duration-200 sm:px-3 md:px-5 ${
+          pathname !== "/" || scrolled
             ? "border-b border-neutral-200 bg-white text-[#1A1A1A]"
             : "border-b border-transparent bg-transparent text-white"
         }`}
@@ -65,26 +64,29 @@ export function Navbar() {
             aria-expanded={menuOpen}
             aria-controls="orhanza-navigation-drawer"
             onClick={() => setMenuOpen((open) => !open)}
-            className="flex h-10 w-6 shrink-0 flex-col items-center justify-center gap-[5px]"
+            className="flex size-11 shrink-0 flex-col items-center justify-center gap-[5px]"
           >
             <span className="h-px w-[18px] bg-current" />
             <span className="h-px w-[18px] bg-current" />
           </button>
+          <Link href="/profile" aria-label="User profile" className="grid size-11 place-items-center sm:hidden">
+            <UserRound size={18} strokeWidth={1.5} />
+          </Link>
         </div>
 
         <Link
           href="/"
           aria-label="ORHANZA home"
-          className="justify-self-center whitespace-nowrap text-sm font-bold tracking-[0.22em] md:text-base"
+          className="grid min-h-11 place-items-center justify-self-center whitespace-nowrap text-sm font-bold tracking-[0.22em] md:text-base"
         >
           ORHANZA
         </Link>
 
-        <div className="flex items-center justify-self-end gap-3 sm:gap-5">
-          <Link href="/shop" aria-label="Shop" title="Shop" className="grid h-10 w-5 place-items-center">
+        <div className="flex items-center justify-self-end">
+          <Link href="/shop" aria-label="Shop" title="Shop" className="grid size-11 place-items-center">
             <ShoppingBag size={18} strokeWidth={1.5} />
           </Link>
-          <Link href="/profile" aria-label="User profile" className="grid h-10 w-5 place-items-center">
+          <Link href="/profile" aria-label="User profile" className="hidden size-11 place-items-center sm:grid">
             <UserRound size={18} strokeWidth={1.5} />
           </Link>
           <button
@@ -92,7 +94,7 @@ export function Navbar() {
             aria-label={`Open shortlist, ${items.length} items`}
             title="Shortlist"
             onClick={show}
-            className="grid h-10 w-5 place-items-center"
+            className="grid size-11 place-items-center"
           >
             <Bookmark size={18} strokeWidth={1.5} />
           </button>
@@ -115,6 +117,7 @@ export function Navbar() {
           }`}
         />
         <aside
+          data-lenis-prevent
           id="orhanza-navigation-drawer"
           aria-label="Navigation menu"
           aria-hidden={!menuOpen}
@@ -125,13 +128,13 @@ export function Navbar() {
         >
           <div>
             <div className="flex items-center justify-between">
-              <button type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} className="grid h-9 w-9 place-items-center">
+              <button type="button" aria-label="Close navigation menu" onClick={() => setMenuOpen(false)} className="grid size-11 place-items-center">
                 <X size={20} strokeWidth={1.5} />
               </button>
             </div>
 
             <nav aria-label="Primary menu" className="mt-8">
-              <ul className="space-y-3.5 text-[15px] font-semibold">
+              <ul className="space-y-1 text-base font-semibold">
                 {primaryLinks.map((link, index) => (
                   <li
                     key={link.label}
@@ -144,7 +147,7 @@ export function Navbar() {
                       href={link.href}
                       aria-current={pathname === link.href ? "page" : undefined}
                       onClick={() => setMenuOpen(false)}
-                      className="block origin-left transition-[opacity,transform] duration-300 hover:translate-x-1 hover:scale-[1.05] hover:opacity-60"
+                      className="flex min-h-11 origin-left items-center transition-[opacity,transform] duration-300 hover:translate-x-1 hover:scale-[1.05] hover:opacity-60"
                     >
                       {link.label}
                     </Link>
