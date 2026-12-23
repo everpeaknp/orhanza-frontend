@@ -14,7 +14,7 @@ import { WHITE_COTTON, type Fabric, type Gender } from "@/lib/custom-made";
 import { garmentFit } from "@/lib/garment-fit";
 import type { Lining } from "@/lib/linings";
 import { openGarment, openingFor, type Opening } from "@/lib/open-jacket";
-import { getTie, tieCollar, type Tie, type TieCut } from "@/lib/ties";
+import { getTie, tieCollar, tieMap, type Tie, type TieCollar, type TieCut } from "@/lib/ties";
 import {
   buttonFinish,
   DEFAULT_DETAILS,
@@ -658,112 +658,132 @@ export function paintLining(
   }
 }
 
-/** Paints a knotted tie onto a finished shirt frame, lit from the upper left like the photographs. */
+export type TieRelief = { w: number; h: number; layers: Float32Array[] };
+const TIE_ORIGIN = { x: 150, y: 24 };
+const reliefCache = new Map<string, Promise<TieRelief>>();
+
+/** Loads a tie light map: three tiles holding light/gloss/coverage, cloth offset, and shadow/part. */
+export function prepareTie(url: string): Promise<TieRelief> {
+  const cached = reliefCache.get(url);
+  if (cached) return cached;
+  const loading = loadStudioImage(url).then((img) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const w = canvas.width / 3, h = canvas.height;
+    const read = (tile: number, channel: number, scale: number, offset = 0) => {
+      const out = new Float32Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        out[y * w + x] = (data[(y * w * 3 + tile * w + x) * 4 + channel] / 255) * scale + offset;
+      }
+      return out;
+    };
+    return { w, h, layers: [read(0, 0, 1.4), read(0, 1, 1), read(0, 2, 1), read(1, 0, 128, -64), read(1, 1, 128, -64), read(2, 0, 1), read(2, 1, 1)] };
+  });
+  loading.catch(() => reliefCache.delete(url));
+  reliefCache.set(url, loading);
+  return loading;
+}
+
+/** Eases the button-down leaves apart, as a knot does, so they frame it instead of hiding behind it. */
+function spreadLeaves(frame: ImageData, collar: TieCollar, k: number) {
+  const { width: w, height: h, data } = frame;
+  const steps = [[0, 0], [8, 4], [22, 17], [41, 25], [75, 18], [99, 3], [120, 0]];
+  const from = Math.max(0, Math.floor(collar.top / k)), to = Math.min(h, Math.ceil((collar.top + 120) / k));
+  const row = new Uint8ClampedArray(w * 4);
+  for (let py = from; py < to; py++) {
+    const y = (py + 0.5) * k - collar.top;
+    const n = steps.findIndex(([at]) => at >= y);
+    if (n < 1) continue;
+    const [y0, p0] = steps[n - 1], [y1, p1] = steps[n];
+    const push = p0 + ((p1 - p0) * (y - y0)) / (y1 - y0);
+    row.set(data.subarray(py * w * 4, (py + 1) * w * 4));
+    for (let px = Math.max(0, Math.floor((collar.x - 175) / k)); px < Math.min(w, (collar.x + 175) / k); px++) {
+      const x = (px + 0.5) * k - collar.x, d = Math.abs(x);
+      const ease = d < 20 ? d / 20 : 1 - smoothstep(60, 175, d);
+      const source = Math.max(0, Math.min(w - 1.001, (collar.x + x - Math.sign(x) * push * ease) / k - 0.5));
+      const i = Math.floor(source), f = source - i;
+      for (let c = 0; c < 4; c++) data[(py * w + px) * 4 + c] = row[i * 4 + c] * (1 - f) + row[(i + 1) * 4 + c] * f;
+    }
+  }
+}
+
+/** Lays a tie or bow tie over a finished shirt frame, colouring its relief with the chosen silk. */
 export function paintTie(
   frame: ImageData,
-  collar: { x: number; top: number; knot: number },
+  collar: TieCollar,
+  relief: TieRelief,
   tex: MipTexture,
   { tie, cut }: { tie: Tie; cut: TieCut },
   gender: Gender = "men"
 ) {
   const { width: w, height: h, data } = frame;
   const k = 1122 / w; // Work in pixels of the shirt photograph.
+  const bow = cut.kind === "bow";
+  if (!bow && collar.leaf === "button") spreadLeaves(frame, collar, k);
   const tile = tie.repeat * 1122;
   const lod = Math.max(0, Math.log2((tex.levels[0].w * k) / tile) - 0.5);
-  const { top } = collar;
-  const knotTop = cut.knot * collar.knot;
-  const knotEnd = cut.knotEnd * collar.knot;
-  const bottom = top + 78 + (cut.id === "windsor" ? 4 : 0);
   // The point rests at the trouser waistband, which sits higher on the women's fit.
-  const tip = gender === "women" ? 842 : 936;
-  const { blade } = cut;
-  const four = cut.id !== "windsor";
+  const squeeze = !bow && gender === "women" ? 476 / 382 : 1;
+  const turn = bow ? Math.PI / 2 : (cut.id === "windsor" ? -14 : -38) * (Math.PI / 180);
+  const cos = Math.cos(turn), sin = Math.sin(turn);
   const a: [number, number, number] = [0, 0, 0];
   const b: [number, number, number] = [0, 0, 0];
-  const clamp = (v: number) => Math.max(0, Math.min(1, v));
+  const [light, gloss, cover, du, dv, shadow, part] = relief.layers;
 
-  const bladeAxis = (y: number) => collar.x + 2.2 * Math.sin((y - bottom) / 190);
-  const bladeHalf = (y: number) => {
-    const t = clamp((y - bottom + 14) / (tip - bottom - 60));
-    const body = knotEnd * 0.93 + (blade - knotEnd * 0.93) * Math.pow(t, 0.52);
-    return Math.min(body, (tip - y) * 0.98);
-  };
-  const knotHalf = (y: number) => {
-    const t = clamp((y - top) / (bottom - top));
-    return knotTop + (knotEnd - knotTop) * Math.pow(t, 0.9) + 3.2 * Math.sin(Math.PI * t) - 5 * Math.pow(1 - t, 14);
-  };
-
-  const x0 = Math.max(0, Math.floor((collar.x - blade - 40) / k));
-  const x1 = Math.min(w - 1, Math.ceil((collar.x + blade + 40) / k));
-  for (let py = Math.max(0, Math.floor((top - 14) / k)); py < Math.min(h, (tip + 30) / k); py++) {
-    const y = (py + 0.5) * k;
-    for (let px = x0; px <= x1; px++) {
+  const x0 = Math.max(0, Math.floor((collar.x - TIE_ORIGIN.x) / k));
+  const x1 = Math.min(w, Math.ceil((collar.x + relief.w - TIE_ORIGIN.x) / k));
+  for (let py = Math.max(0, Math.floor((collar.top - TIE_ORIGIN.y) / k)); py < h; py++) {
+    const y = (py + 0.5) * k - collar.top;
+    const my = (y > 300 ? 300 + (y - 300) * squeeze : y) + TIE_ORIGIN.y - 0.5;
+    if (my < 0 || my >= relief.h - 1) continue;
+    for (let px = x0; px < x1; px++) {
       const i = (py * w + px) * 4;
       if (!data[i + 3]) continue;
-      const x = (px + 0.5) * k;
-      const kx = x - collar.x;
-      const ku = kx / knotTop;
-      // The collar leaves lie over the upper corners of the knot.
-      const lipTop = top + 1.5 * ku * ku + Math.max(0, Math.abs(kx) - 17 * collar.knot) * 0.62;
-      const lipEnd = bottom + 5 - 7 * (kx / knotEnd) ** 2 + (four ? kx * 0.07 : 0);
-      const kh = knotHalf(y);
-      const bh = bladeHalf(y);
-      const bx = x - bladeAxis(y);
-
-      // Soft contact shadow on the shirt, falling down and to the right.
-      const sx = x - 3.5, sy = y - 5;
-      const outside = (cx: number, half: number) => Math.max(0, Math.abs(sx - cx) - half);
-      const shadeKnot = sy < bottom + 12 ? clamp((y - lipTop) / 14) * 0.42 * Math.exp(-outside(collar.x, knotHalf(sy)) / 6) : 0;
-      const shadeBlade = sy > bottom - 6 ? 0.4 * Math.exp(-(outside(bladeAxis(sy), Math.max(0, bladeHalf(sy))) + Math.max(0, sy - tip)) / 7.5) : 0;
-      const shadow = 1 - Math.max(shadeKnot, shadeBlade);
-      for (let c = 0; c < 3; c++) data[i + c] *= shadow;
-
-      const inKnot = clamp((kh - Math.abs(kx)) / k + 0.5) * clamp((y - lipTop) / k + 0.5) * clamp((lipEnd - y) / k + 0.5);
-      const inBlade = y > bottom - 12 ? clamp((bh - Math.abs(bx)) / k + 0.5) : 0;
-
-      const paint = (cover: number, u: number, v: number, nx: number, ny: number, occlusion: number) => {
-        sampleTrilinear(tex, u / tile, v / tile, lod, a, b);
-        // Fine diagonal ribs of the silk, too small to read as a pattern.
-        const rib = Math.sin((x + y) * 1.55) * 0.022 + (noise(px, py) - 0.5) * 0.035;
-        const nz = 1 / Math.hypot(nx, ny, 1);
-        const diffuse = Math.max(0, (-0.42 * nx - 0.38 * ny + 0.82) * nz);
-        const gloss = Math.max(0, (-0.24 * nx - 0.3 * ny + 0.93) * nz);
-        const light = (0.24 + 0.9 * diffuse + rib) * occlusion;
-        const shine = (Math.pow(gloss, 26) * 34 * tie.sheen + Math.pow(gloss, 5) * 7) * occlusion;
-        for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - cover) + softByte(a[c] * light + shine) * cover;
-      };
-
-      if (inBlade > 0 && inKnot < 1) {
-        const u = Math.max(-1, Math.min(1, bx / Math.max(1, bh)));
-        const below = Math.max(0, y - bottom);
-        const gather = Math.exp(-below / 95);
-        // Rolled edges, the dimple pinched under the knot, and two pleats running out of it.
-        const dimple = (u - 0.04) / 0.3;
-        const pleat = (at: number, width: number) => ((u - at) / width) * Math.exp(-(((u - at) / width) ** 2));
-        const nx = 0.95 * Math.sign(u) * Math.pow(Math.abs(u), 5)
-          - 2.7 * gather * dimple * Math.exp(-dimple * dimple)
-          + gather * (0.75 * pleat(-0.62, 0.16) + 0.75 * pleat(0.66, 0.16))
-          + 0.1 * Math.sin(y / 74 + u * 1.7);
-        const ny = 0.1 * Math.sin(y / 58 + u * 2.4) - 0.28 * Math.exp(-below / 26);
-        const seam = 1 - 0.3 * Math.pow(Math.abs(u), 14);
-        const under = 1 - 0.62 * Math.exp(-Math.max(0, y - lipEnd) / 8);
-        const valley = 1 - 0.45 * gather * Math.exp(-((dimple / 0.55) ** 2));
-        paint(inBlade, u * (bh * 0.55 + blade * 0.45), y, nx, ny, seam * under * valley);
+      const x = (px + 0.5) * k - collar.x;
+      const mx = x + TIE_ORIGIN.x - 0.5;
+      if (mx < 0 || mx >= relief.w - 1) continue;
+      const ix = Math.floor(mx), iy = Math.floor(my), fx = mx - ix, fy = my - iy;
+      const j = iy * relief.w + ix;
+      const at = (m: Float32Array) =>
+        (m[j] * (1 - fx) + m[j + 1] * fx) * (1 - fy) + (m[j + relief.w] * (1 - fx) + m[j + relief.w + 1] * fx) * fy;
+      // Fade the shadow out at the border of the map.
+      const rim = Math.min(1, mx / 24, (relief.w - 1 - mx) / 24, (relief.h - 1 - my) / 16);
+      const shade = 1 - (1 - Math.min(1, at(shadow))) * 0.8 * rim;
+      const alpha = at(cover);
+      if (alpha <= 0) {
+        for (let c = 0; c < 3; c++) data[i + c] *= shade;
+        continue;
       }
-      if (inKnot > 0) {
-        const u = Math.max(-1, Math.min(1, kx / kh));
-        const v = clamp((y - top) / (bottom - top));
-        // The outer wrap crosses the knot at an angle; a second fold tucks in at the side.
-        const wrap = four ? (kx + 0.34 * (y - top) - 26 * collar.knot) / 7 : 10;
-        const tuck = (kx * 0.5 + (y - top) * 0.28 + 17) / 6;
-        const nx = 0.85 * u * Math.abs(u) ** 1.2 + 0.5 * wrap * Math.exp(-wrap * wrap) + 0.22 * tuck * Math.exp(-tuck * tuck);
-        const ny = -0.45 * Math.pow(1 - v, 3) + 0.7 * Math.pow(v, 4) + 0.12 * Math.sin(v * 5 + u);
-        const crease = 1 - 0.3 * Math.exp(-((wrap + 0.4) ** 2) * 2.2) * clamp(v * 4);
-        const edge = (1 - 0.34 * Math.pow(Math.abs(u), 9)) * (1 - 0.5 * Math.exp(-Math.max(0, y - lipTop) / 6));
-        // Cloth turns with the wrap, so the pattern leans the other way from the blade.
-        const turn = (four ? -38 : -14) * (Math.PI / 180);
-        const cx = kx * (1 + 0.16 * u * u), cy = y - top;
-        paint(inKnot, cx * Math.cos(turn) - cy * Math.sin(turn) + 31, cx * Math.sin(turn) + cy * Math.cos(turn) + 17, nx, ny, crease * edge);
+      // Average light over covered samples only, and never blend two separate parts of the cloth.
+      const near = [j, j + 1, j + relief.w, j + relief.w + 1];
+      const weight = [(1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy];
+      let best = 0, total = 0, l = 0, g = 0;
+      for (let n = 0; n < 4; n++) {
+        const share = weight[n] * cover[near[n]];
+        total += share; l += share * light[near[n]]; g += share * gloss[near[n]];
+        if (share > weight[best] * cover[near[best]]) best = n;
+      }
+      l /= total; g /= total;
+      const lead = part[near[best]] > 0.5;
+      let ou = 0, ov = 0, kept = 0;
+      for (let n = 0; n < 4; n++) {
+        if (!cover[near[n]] || part[near[n]] > 0.5 !== lead) continue;
+        ou += weight[n] * du[near[n]]; ov += weight[n] * dv[near[n]]; kept += weight[n];
+      }
+      let u = x + ou / kept, v = y + ov / kept;
+      if (lead) [u, v] = [u * cos - v * sin + 31, u * sin + v * cos + 17];
+      sampleTrilinear(tex, u / tile, v / tile, lod, a, b);
+      // Weave: fine twill ribs with slight irregularity, stronger on matt cloth.
+      const weave = 1 + (Math.sin((u + v) * 1.45) * 0.03 + (noise(px, py) - 0.5) * 0.06) * (1.3 - tie.sheen * 0.7);
+      const shine = g * (10 + 58 * tie.sheen);
+      const lit = Math.pow(l, 1.12) * 1.02 * weave;
+      for (let c = 0; c < 3; c++) {
+        const cloth = softByte(a[c] * lit + shine * (0.55 + (0.45 * a[c]) / 255));
+        data[i + c] = data[i + c] * shade * (1 - alpha) + cloth * alpha;
       }
     }
   }
@@ -1039,14 +1059,15 @@ export const GarmentCanvas = forwardRef<
     const opening = lining && !original ? openingFor(template) : null;
     const collar = original ? null : tieCollar(template);
     const neckwear = collar && getTie(details.tie);
-    const [prep, tex, silk, tieSilk] = await Promise.all([
+    const [prep, tex, silk, tieSilk, relief] = await Promise.all([
       prepareGarment(template), prepareTexture(fabric.image),
       prepareTexture(opening ? lining!.image : ""), prepareTexture(neckwear ? neckwear.tie.image : ""),
+      neckwear ? prepareTie(tieMap(neckwear.cut, collar)) : null,
     ]);
     return (w: number, h: number) => {
       const frame = renderScaledComposite(prep, template, fabric, tex, details, original, w, h, gender, open ? opening : null);
       if (opening && silk) paintLining(frame, opening, open, silk, lining!, fabric);
-      if (neckwear && tieSilk) paintTie(frame, collar, tieSilk, neckwear, gender);
+      if (neckwear && tieSilk && relief) paintTie(frame, collar, relief, tieSilk, neckwear, gender);
       return frame;
     };
   }, [template, gender, fabric, details, original, lining, open]);

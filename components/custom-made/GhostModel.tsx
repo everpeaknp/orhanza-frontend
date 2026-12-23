@@ -5,8 +5,8 @@ import type { Gender, PieceChoices, PieceFabrics, PieceKey, Pieces } from "@/lib
 import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/lib/garments";
 import { getLining } from "@/lib/linings";
 import { openingFor } from "@/lib/open-jacket";
-import { getTie, tieCollar } from "@/lib/ties";
-import { paintLining, paintTie, prepareGarment, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
+import { getTie, tieCollar, tieMap } from "@/lib/ties";
+import { paintLining, paintTie, prepareGarment, prepareTie, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
 
 // All placements share a 400 × 1000 mannequin, centred on the shirt placket.
 const layers: PieceKey[] = ["shirt", "trousers", "waistcoat", "jacket"];
@@ -82,7 +82,10 @@ async function prepareLayer(input: LayerInput) {
 
   const collar = key === "shirt" && !original ? tieCollar(template) : null;
   const neckwear = collar && getTie(choice.details.tie);
-  if (neckwear) paintTie(frame, collar, (await prepareTexture(neckwear.tie.image))!, neckwear, input.gender);
+  if (neckwear) {
+    const [relief, silk] = await Promise.all([prepareTie(tieMap(neckwear.cut, collar)), prepareTexture(neckwear.tie.image)]);
+    if (silk) paintTie(frame, collar, relief, silk, neckwear, input.gender);
+  }
 
   // Trim uneven photographic margins. For CMS photos the editor's masks isolate
   // the garment from the rest of the photograph, including the backdrop.
@@ -152,7 +155,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
   const templates = useMemo(() => layers.filter((key) => pieces[key] && !(closeUp && key === "trousers"))
     .map((key) => getGarment(key, styles[key], savedDesigns)), [pieces, styles, savedDesigns, closeUp]);
 
-  const legsOnly = pieces.trousers && templates.length === 1;
+  const legsOnly = !closeUp && pieces.trousers && templates.length === 1;
   const fittedTrousers = gender === "women" && !original && templates.some(t => t.piece === "trousers" && (t.builtin || t.silhouette));
   const trouserTop = (fittedTrousers ? womensPlacement : placement).trousers.top;
   const start = legsOnly ? trouserTop - 16 : 0;

@@ -127,7 +127,7 @@ export function FinishSheet({
                     regions.some((r) => r.kind === "lapel") && (details.contrastLapel ? "Black satin lapel" : "Matching lapel"),
                     regions.some((r) => r.kind === "button") && `${buttonFinish(details.buttonFinish).name} buttons`,
                     i.key === "jacket" && details.lining && `${getLining(details.lining).name} lining`,
-                    neckwear && `${neckwear.tie.name} tie, ${neckwear.cut.name.toLowerCase()}`,
+                    neckwear && `${neckwear.tie.name} ${neckwear.cut.kind === "bow" ? "bow tie" : "tie"}, ${neckwear.cut.name.toLowerCase()}`,
                   ].filter(Boolean).join(" · ");
                   return (
                   <li key={i.key} className="flex items-start justify-between gap-4 py-3.5 text-[14px] text-ink">

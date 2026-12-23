@@ -427,8 +427,22 @@ export function Panel(props: {
               <p className="mt-1 text-[13px] text-slate">
                 {neckwear ? `${neckwear.tie.category} · with your ${currentFabric.name} shirt` : "Choose a design to add one"}
               </p>
-              <div role="group" aria-label="Tie cut" className="mt-4 grid grid-cols-3 gap-2">
-                {TIE_CUTS.map((cut) => {
+              <div role="group" aria-label="Tie style" className="mt-4 grid grid-cols-2 border border-ink/18">
+                {([["long", "Long tie"], ["bow", "Bow tie"]] as const).map(([kind, name]) => (
+                  <button key={kind} type="button" aria-pressed={!!neckwear && tieCut.kind === kind}
+                    onClick={() => {
+                      if (neckwear && tieCut.kind === kind) return;
+                      onChangeDetails({ tie: tieCode(neckwear?.tie ?? TIES[0], TIE_CUTS.find((c) => c.kind === kind)!) });
+                    }}
+                    className={`min-h-10 cursor-pointer text-[12px] font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
+                      neckwear && tieCut.kind === kind ? "bg-ink text-ivory" : "bg-white text-slate hover:text-ink"
+                    }`}>
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <div role="group" aria-label="Tie cut" className={`mt-2 grid gap-2 ${tieCut.kind === "bow" ? "grid-cols-2" : "grid-cols-3"}`}>
+                {TIE_CUTS.filter((cut) => cut.kind === tieCut.kind).map((cut) => {
                   const on = !!neckwear && tieCut === cut;
                   return (
                     <button key={cut.id} type="button" aria-pressed={on}

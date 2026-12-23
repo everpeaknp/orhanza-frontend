@@ -10,9 +10,11 @@ export type Tie = Lining & {
 };
 
 export const TIE_CUTS = [
-  { id: "classic", name: "Classic", detail: "8 cm · four-in-hand", blade: 63, knot: 47, knotEnd: 28 },
-  { id: "slim", name: "Slim", detail: "6 cm · small knot", blade: 46, knot: 40, knotEnd: 23 },
-  { id: "windsor", name: "Windsor", detail: "8.5 cm · full knot", blade: 67, knot: 58, knotEnd: 32 },
+  { id: "classic", kind: "long", name: "Classic", detail: "8 cm · four-in-hand" },
+  { id: "slim", kind: "long", name: "Slim", detail: "6 cm · small knot" },
+  { id: "windsor", kind: "long", name: "Windsor", detail: "8.5 cm · full knot" },
+  { id: "butterfly", kind: "bow", name: "Butterfly", detail: "Full wings · self-tied" },
+  { id: "batwing", kind: "bow", name: "Batwing", detail: "Straight · slim" },
 ] as const;
 export type TieCut = (typeof TIE_CUTS)[number];
 
@@ -101,12 +103,16 @@ export function getTie(value?: string): { tie: Tie; cut: TieCut } | null {
 }
 export const tieCode = (tie: Tie, cut: TieCut) => (cut === TIE_CUTS[0] ? tie.id : `${tie.id}.${cut.id}`);
 
-/** Where the knot sits, in pixels of each 1122 × 1402 shirt photo. Band collars take no tie. */
-const COLLARS: Record<string, { x: number; top: number; knot: number }> = {
-  "spread-collar": { x: 562, top: 163, knot: 1 },
-  "button-down": { x: 561, top: 163, knot: 0.88 },
+export type TieCollar = { x: number; top: number; leaf: "spread" | "button" };
+/** Where the collar leaves meet, in pixels of each 1122 × 1402 shirt photo. Band collars take no tie. */
+const COLLARS: Record<string, TieCollar> = {
+  "spread-collar": { x: 565, top: 163, leaf: "spread" },
+  "button-down": { x: 561, top: 163, leaf: "button" },
 };
-export function tieCollar(shirt: Pick<GarmentTemplate, "id" | "silhouette">) {
+/** Folds, light and shadow of a tied tie, made by `scripts/bake-ties.mjs`. */
+export const tieMap = (cut: TieCut, collar: TieCollar) =>
+  `/custom-made/ties/${cut.kind === "bow" ? cut.id : `${cut.id}-${collar.leaf}`}.webp`;
+export function tieCollar(shirt: Pick<GarmentTemplate, "id" | "silhouette">): TieCollar | null {
   const id = shirt.silhouette?.sourceId ?? shirt.id;
   return Object.hasOwn(COLLARS, id) ? COLLARS[id] : null;
 }
