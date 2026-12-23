@@ -8,6 +8,7 @@ import { EASE_OUT, KineticNumber } from "@/components/motion";
 import { useShortlist } from "@/components/ShortlistProvider";
 import { buttonFinish, getGarment, type GarmentTemplate, type Styles } from "@/lib/garments";
 import { useLenis } from "@/lib/lenis";
+import { getLining } from "@/lib/linings";
 import { DELIVERY_TEXT, genderLabel, lineItems, type PieceChoices, type PieceFabrics, type Gender, type Pieces } from "@/lib/custom-made";
 import type { FitRecommendation } from "@/lib/fit-advisor";
 
@@ -122,6 +123,7 @@ export function FinishSheet({
                   const finishes = [
                     regions.some((r) => r.kind === "lapel") && (details.contrastLapel ? "Black satin lapel" : "Matching lapel"),
                     regions.some((r) => r.kind === "button") && `${buttonFinish(details.buttonFinish).name} buttons`,
+                    i.key === "jacket" && details.lining && `${getLining(details.lining).name} lining`,
                   ].filter(Boolean).join(" · ");
                   return (
                   <li key={i.key} className="flex items-start justify-between gap-4 py-3.5 text-[14px] text-ink">

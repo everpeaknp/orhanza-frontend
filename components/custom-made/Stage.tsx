@@ -19,6 +19,8 @@ import {
 import { GarmentCanvas, type GarmentCanvasHandle } from "./GarmentCanvas";
 import { GarmentThumbnail } from "./GarmentThumbnail";
 import { GhostModel } from "./GhostModel";
+import { OpenJacket } from "./OpenJacket";
+import { getLining } from "@/lib/linings";
 import type { DraftDesign, EditorTool, SilhouetteInfo } from "./StudioEditorCanvas";
 
 const StudioEditorCanvas = dynamic(
@@ -26,7 +28,7 @@ const StudioEditorCanvas = dynamic(
   { loading: () => <div aria-hidden className="h-full w-full bg-white" /> }
 );
 
-export type StageView = "ensemble" | "ghost" | PieceKey | "design";
+export type StageView = "ensemble" | "ghost" | "lining" | PieceKey | "design";
 
 /** Display order matching user request: Jacket -> Waistcoat -> Trousers */
 const ICON_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers", "shirt"];
@@ -331,7 +333,7 @@ export function Stage({
   }
 
   const activePieceOptions =
-    effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "design"
+    effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "lining" && effectiveView !== "design"
       ? garmentsFor(effectiveView, savedDesigns)
       : [];
 
@@ -377,6 +379,16 @@ export function Stage({
           <button
             type="button"
             role="tab"
+            aria-selected={effectiveView === "lining"}
+            onClick={() => onView("lining")}
+            className={pillClass(effectiveView === "lining")}
+          >
+            Lining
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-label="Ghost model"
             aria-selected={effectiveView === "ghost"}
             onClick={() => onView("ghost")}
@@ -388,7 +400,7 @@ export function Stage({
 
         {/* Top-right: Suit Studio inspection tools (View original photo, Zoom details, Download preview) */}
         <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm studio-compact:absolute studio-compact:top-1/2 studio-compact:right-2 studio-compact:-translate-y-1/2 studio-compact:flex-col studio-compact:[&>button]:grid studio-compact:[&>button]:size-10 studio-compact:[&>button]:place-items-center studio-wide:lg:ml-0">
-        <button
+        {effectiveView !== "lining" && <button
           type="button"
           aria-pressed={original}
           onClick={() => setOriginal((o) => !o)}
@@ -398,7 +410,7 @@ export function Stage({
           <span className="hidden studio-wide:lg:inline">{original ? "Return to preview" : "Original photo"}</span>
           <span className="hidden studio-wide:inline studio-wide:lg:hidden">{original ? "Fabric" : "Original"}</span>
           <Columns2 className="studio-wide:hidden" size={18} aria-hidden />
-        </button>
+        </button>}
         <button
           type="button"
           aria-pressed={zoom}
@@ -409,7 +421,7 @@ export function Stage({
           <span className="hidden studio-wide:inline">{zoom ? "100%" : "Zoom"}</span>
           {zoom ? <ZoomOut className="studio-wide:hidden" size={18} aria-hidden /> : <ZoomIn className="studio-wide:hidden" size={18} aria-hidden />}
         </button>
-        <button
+        {effectiveView !== "lining" && <button
           type="button"
           onClick={() =>
             primaryRef.current?.downloadPng(
@@ -422,17 +434,24 @@ export function Stage({
         >
           <span className="hidden studio-wide:inline">PNG ↓</span>
           <Download className="studio-wide:hidden" size={18} aria-hidden />
-        </button>
+        </button>}
         </div>
       </div>
 
       {/* Center Canvas Stage */}
       <div
         className={`flex min-h-0 flex-1 items-center justify-center pr-16 pl-2 pt-2 studio-wide:px-6 studio-wide:pt-4 ${
-          effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "design" ? "pb-2 studio-wide:pb-20" : "pb-16 studio-wide:pb-44"
+          effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "lining" || effectiveView === "design" ? "pb-2 studio-wide:pb-20" : "pb-16 studio-wide:pb-44"
         }`}
       >
-        {effectiveView === "ghost" ? (
+        {effectiveView === "lining" ? (
+          <OpenJacket
+            fabric={pieceFabrics.jacket}
+            lining={getLining(choices.jacket.details.lining)}
+            details={choices.jacket.details}
+            className={`h-full w-full transition-transform duration-300 ${zoom ? "scale-150" : ""}`}
+          />
+        ) : effectiveView === "ghost" ? (
           <GhostModel
             ref={primaryRef}
             gender={gender}
@@ -537,7 +556,7 @@ export function Stage({
         )}
       </div>
 
-      {effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "design" && (
+      {effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "lining" && effectiveView !== "design" && (
         <div data-style-selector className="absolute bottom-1 left-1/2 z-20 flex w-max max-w-[95%] -translate-x-1/2 items-center justify-center gap-2 border border-ink/15 bg-white/95 p-1 shadow-sm backdrop-blur-sm studio-wide:bottom-16 studio-wide:p-2">
           <div role="group" aria-label={`${PIECE_TITLE[effectiveView]} styles`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto">
             {activePieceOptions.map((opt) => {
@@ -587,7 +606,7 @@ export function Stage({
       {/* Bottom-left editorial caption & CC BY 2.0 sample photo attribution */}
       <div
         className={`absolute bottom-3 left-3 z-10 studio-wide:left-6 ${
-          effectiveView === "ensemble" || effectiveView === "ghost" ? "hidden" : "hidden studio-wide:lg:block studio-wide:lg:max-w-[26%]"
+          effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "lining" ? "hidden" : "hidden studio-wide:lg:block studio-wide:lg:max-w-[26%]"
         }`}
         aria-live="polite"
       >

@@ -32,6 +32,8 @@ import {
 import { FabricGrid } from "./FabricGrid";
 import { GarmentIcon } from "./GarmentIcons";
 import { GarmentThumbnail } from "./GarmentThumbnail";
+import { LiningPicker } from "./LiningPicker";
+import { getLining } from "@/lib/linings";
 import type { StageView } from "./Stage";
 
 /** Piece order matching Stage icon selector: Jacket -> Waistcoat -> Trousers */
@@ -346,7 +348,11 @@ export function Panel(props: {
             })}
           </nav>
 
-          {(activeStep === 1 || activeStep === 4) && (
+          {view === "lining" && (
+            <LiningPicker value={details.lining} onChange={(lining) => onChangeDetails({ lining })} />
+          )}
+
+          {view !== "lining" && (activeStep === 1 || activeStep === 4) && (
             <div className="mb-3 border-b border-ink/10 pb-2 md:mb-4 md:pb-3">
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-xs font-medium text-ink ${outfitView && activePieces.length > 1 ? "max-md:sr-only" : ""}`}>
@@ -373,7 +379,7 @@ export function Panel(props: {
           )}
 
           {/* 01 — Cloth / Compact Fabric Selection */}
-          {activeStep === 1 && (
+          {view !== "lining" && activeStep === 1 && (
           <section aria-labelledby="cm-fabric-h" className="cm-fade">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -515,7 +521,7 @@ export function Panel(props: {
           )}
 
           {/* 02 — Silhouettes & Pieces (with garment icons & real studio photos) */}
-          {activeStep === 2 && (
+          {view !== "lining" && activeStep === 2 && (
           <section aria-labelledby="cm-pieces-h" className="cm-fade">
             <div className="flex items-center justify-between">
               <h2 id="cm-pieces-h" className={label}>
@@ -669,7 +675,7 @@ export function Panel(props: {
           </section>
           )}
 
-          {activeStep === 3 && (
+          {view !== "lining" && activeStep === 3 && (
           <section aria-labelledby="cm-outfit-h" className="cm-fade">
             <h2 id="cm-outfit-h" className={label}>03 · Ghost model</h2>
             <p className="mt-2 text-xs leading-5 text-slate">
@@ -736,7 +742,7 @@ export function Panel(props: {
           )}
 
           {/* 04 — Tailoring Details */}
-          {activeStep === 4 && (
+          {view !== "lining" && activeStep === 4 && (
           <section aria-labelledby="cm-details-h" className="cm-fade">
             <h2 id="cm-details-h" className={label}>
               04 · Tailoring Details
@@ -773,6 +779,18 @@ export function Panel(props: {
                 })}
               </div>
             </div>}
+
+            {currentPiece === "jacket" && view !== "design" && (
+              <button type="button" onClick={() => onFocusPiece("lining")}
+                className="mt-3.5 flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border border-ink/18 p-2 text-left hover:border-ink">
+                <span aria-hidden className="size-10 shrink-0 bg-[length:40px_40px]" style={{ backgroundImage: `url("${getLining(details.lining).thumb}")` }} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-medium text-ink">Jacket lining</span>
+                  <span className="block truncate text-[11px] text-slate">{getLining(details.lining).name}</span>
+                </span>
+                <span aria-hidden>→</span>
+              </button>
+            )}
 
             {/* Summary & About the preview */}
             <div className="mt-6 border border-ink/15 bg-ink/[0.02] p-3">

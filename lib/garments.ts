@@ -134,6 +134,8 @@ export type TailoringDetails = {
   repeatValue: number;
   /** Suit Studio Pattern angle slider (0..180 or -45..180, default 0). */
   patternAngle: number;
+  /** Jacket lining id from `lib/linings`; unset until the customer picks one. */
+  lining?: string;
 };
 
 export const DEFAULT_DETAILS: TailoringDetails = {

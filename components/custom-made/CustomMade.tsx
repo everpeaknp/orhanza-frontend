@@ -256,14 +256,15 @@ export function CustomMade({
   const studioOnly = view === "design" && standaloneDesign.standalone;
   const currentPiece = view === "ensemble" || view === "ghost"
     ? (pieces[target] ? target : PIECE_ORDER.find((k) => pieces[k]) ?? target)
-    : view === "design" ? standaloneDesign.piece : view;
+    : view === "lining" ? "jacket" : view === "design" ? standaloneDesign.piece : view;
   const { slug: fabricSlug, details } = studioOnly ? studioChoice : choices[currentPiece];
   const updateChoice = useCallback((patch: Partial<PieceChoices[PieceKey]>) => {
     if (studioOnly) setStudioChoice((prev) => ({ ...prev, ...patch }));
     else setChoices((prev) => ({ ...prev, [currentPiece]: { ...prev[currentPiece], ...patch } }));
   }, [studioOnly, currentPiece]);
   const focusView = (next: StageView) => {
-    if (next !== "design" && next !== "ensemble" && next !== "ghost") setTarget(next);
+    if (next === "lining") setTarget("jacket");
+    else if (next !== "design" && next !== "ensemble" && next !== "ghost") setTarget(next);
     if (next === "ghost") setActiveStep(3);
     else if (activeStep === 3) setActiveStep(1);
     setView(next);
@@ -530,7 +531,7 @@ export function CustomMade({
 
   const changeDetails = useCallback((patch: Partial<TailoringDetails>) => {
     updateChoice({ details: { ...details, ...patch } });
-    if (patch.buttonFinish && mode === "preview" && !studioOnly && !pieces[currentPiece]) {
+    if ((patch.buttonFinish || patch.lining) && mode === "preview" && !studioOnly && !pieces[currentPiece]) {
       setPieces((prev) => ({ ...prev, [currentPiece]: true }));
     }
   }, [updateChoice, details, mode, studioOnly, pieces, currentPiece]);
@@ -1335,6 +1336,7 @@ export function CustomMade({
             setActiveStep={(step) => {
               setActiveStep(step);
               if (step === 3) setView("ghost");
+              else if (view === "lining") setView("jacket");
             }}
             pieceFabrics={pieceFabrics}
             currentPiece={currentPiece}
