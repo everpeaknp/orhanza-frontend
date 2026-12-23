@@ -14,6 +14,7 @@ import { WHITE_COTTON, type Fabric, type Gender } from "@/lib/custom-made";
 import { garmentFit } from "@/lib/garment-fit";
 import type { Lining } from "@/lib/linings";
 import { openGarment, openingFor, type Opening } from "@/lib/open-jacket";
+import { getTie, tieCollar, type Tie, type TieCut } from "@/lib/ties";
 import {
   buttonFinish,
   DEFAULT_DETAILS,
@@ -657,6 +658,117 @@ export function paintLining(
   }
 }
 
+/** Paints a knotted tie onto a finished shirt frame, lit from the upper left like the photographs. */
+export function paintTie(
+  frame: ImageData,
+  collar: { x: number; top: number; knot: number },
+  tex: MipTexture,
+  { tie, cut }: { tie: Tie; cut: TieCut },
+  gender: Gender = "men"
+) {
+  const { width: w, height: h, data } = frame;
+  const k = 1122 / w; // Work in pixels of the shirt photograph.
+  const tile = tie.repeat * 1122;
+  const lod = Math.max(0, Math.log2((tex.levels[0].w * k) / tile) - 0.5);
+  const { top } = collar;
+  const knotTop = cut.knot * collar.knot;
+  const knotEnd = cut.knotEnd * collar.knot;
+  const bottom = top + 78 + (cut.id === "windsor" ? 4 : 0);
+  // The point rests at the trouser waistband, which sits higher on the women's fit.
+  const tip = gender === "women" ? 842 : 936;
+  const { blade } = cut;
+  const four = cut.id !== "windsor";
+  const a: [number, number, number] = [0, 0, 0];
+  const b: [number, number, number] = [0, 0, 0];
+  const clamp = (v: number) => Math.max(0, Math.min(1, v));
+
+  const bladeAxis = (y: number) => collar.x + 2.2 * Math.sin((y - bottom) / 190);
+  const bladeHalf = (y: number) => {
+    const t = clamp((y - bottom + 14) / (tip - bottom - 60));
+    const body = knotEnd * 0.93 + (blade - knotEnd * 0.93) * Math.pow(t, 0.52);
+    return Math.min(body, (tip - y) * 0.98);
+  };
+  const knotHalf = (y: number) => {
+    const t = clamp((y - top) / (bottom - top));
+    return knotTop + (knotEnd - knotTop) * Math.pow(t, 0.9) + 3.2 * Math.sin(Math.PI * t) - 5 * Math.pow(1 - t, 14);
+  };
+
+  const x0 = Math.max(0, Math.floor((collar.x - blade - 40) / k));
+  const x1 = Math.min(w - 1, Math.ceil((collar.x + blade + 40) / k));
+  for (let py = Math.max(0, Math.floor((top - 14) / k)); py < Math.min(h, (tip + 30) / k); py++) {
+    const y = (py + 0.5) * k;
+    for (let px = x0; px <= x1; px++) {
+      const i = (py * w + px) * 4;
+      if (!data[i + 3]) continue;
+      const x = (px + 0.5) * k;
+      const kx = x - collar.x;
+      const ku = kx / knotTop;
+      // The collar leaves lie over the upper corners of the knot.
+      const lipTop = top + 1.5 * ku * ku + Math.max(0, Math.abs(kx) - 17 * collar.knot) * 0.62;
+      const lipEnd = bottom + 5 - 7 * (kx / knotEnd) ** 2 + (four ? kx * 0.07 : 0);
+      const kh = knotHalf(y);
+      const bh = bladeHalf(y);
+      const bx = x - bladeAxis(y);
+
+      // Soft contact shadow on the shirt, falling down and to the right.
+      const sx = x - 3.5, sy = y - 5;
+      const outside = (cx: number, half: number) => Math.max(0, Math.abs(sx - cx) - half);
+      const shadeKnot = sy < bottom + 12 ? clamp((y - lipTop) / 14) * 0.42 * Math.exp(-outside(collar.x, knotHalf(sy)) / 6) : 0;
+      const shadeBlade = sy > bottom - 6 ? 0.4 * Math.exp(-(outside(bladeAxis(sy), Math.max(0, bladeHalf(sy))) + Math.max(0, sy - tip)) / 7.5) : 0;
+      const shadow = 1 - Math.max(shadeKnot, shadeBlade);
+      for (let c = 0; c < 3; c++) data[i + c] *= shadow;
+
+      const inKnot = clamp((kh - Math.abs(kx)) / k + 0.5) * clamp((y - lipTop) / k + 0.5) * clamp((lipEnd - y) / k + 0.5);
+      const inBlade = y > bottom - 12 ? clamp((bh - Math.abs(bx)) / k + 0.5) : 0;
+
+      const paint = (cover: number, u: number, v: number, nx: number, ny: number, occlusion: number) => {
+        sampleTrilinear(tex, u / tile, v / tile, lod, a, b);
+        // Fine diagonal ribs of the silk, too small to read as a pattern.
+        const rib = Math.sin((x + y) * 1.55) * 0.022 + (noise(px, py) - 0.5) * 0.035;
+        const nz = 1 / Math.hypot(nx, ny, 1);
+        const diffuse = Math.max(0, (-0.42 * nx - 0.38 * ny + 0.82) * nz);
+        const gloss = Math.max(0, (-0.24 * nx - 0.3 * ny + 0.93) * nz);
+        const light = (0.24 + 0.9 * diffuse + rib) * occlusion;
+        const shine = (Math.pow(gloss, 26) * 34 * tie.sheen + Math.pow(gloss, 5) * 7) * occlusion;
+        for (let c = 0; c < 3; c++) data[i + c] = data[i + c] * (1 - cover) + softByte(a[c] * light + shine) * cover;
+      };
+
+      if (inBlade > 0 && inKnot < 1) {
+        const u = Math.max(-1, Math.min(1, bx / Math.max(1, bh)));
+        const below = Math.max(0, y - bottom);
+        const gather = Math.exp(-below / 95);
+        // Rolled edges, the dimple pinched under the knot, and two pleats running out of it.
+        const dimple = (u - 0.04) / 0.3;
+        const pleat = (at: number, width: number) => ((u - at) / width) * Math.exp(-(((u - at) / width) ** 2));
+        const nx = 0.95 * Math.sign(u) * Math.pow(Math.abs(u), 5)
+          - 2.7 * gather * dimple * Math.exp(-dimple * dimple)
+          + gather * (0.75 * pleat(-0.62, 0.16) + 0.75 * pleat(0.66, 0.16))
+          + 0.1 * Math.sin(y / 74 + u * 1.7);
+        const ny = 0.1 * Math.sin(y / 58 + u * 2.4) - 0.28 * Math.exp(-below / 26);
+        const seam = 1 - 0.3 * Math.pow(Math.abs(u), 14);
+        const under = 1 - 0.62 * Math.exp(-Math.max(0, y - lipEnd) / 8);
+        const valley = 1 - 0.45 * gather * Math.exp(-((dimple / 0.55) ** 2));
+        paint(inBlade, u * (bh * 0.55 + blade * 0.45), y, nx, ny, seam * under * valley);
+      }
+      if (inKnot > 0) {
+        const u = Math.max(-1, Math.min(1, kx / kh));
+        const v = clamp((y - top) / (bottom - top));
+        // The outer wrap crosses the knot at an angle; a second fold tucks in at the side.
+        const wrap = four ? (kx + 0.34 * (y - top) - 26 * collar.knot) / 7 : 10;
+        const tuck = (kx * 0.5 + (y - top) * 0.28 + 17) / 6;
+        const nx = 0.85 * u * Math.abs(u) ** 1.2 + 0.5 * wrap * Math.exp(-wrap * wrap) + 0.22 * tuck * Math.exp(-tuck * tuck);
+        const ny = -0.45 * Math.pow(1 - v, 3) + 0.7 * Math.pow(v, 4) + 0.12 * Math.sin(v * 5 + u);
+        const crease = 1 - 0.3 * Math.exp(-((wrap + 0.4) ** 2) * 2.2) * clamp(v * 4);
+        const edge = (1 - 0.34 * Math.pow(Math.abs(u), 9)) * (1 - 0.5 * Math.exp(-Math.max(0, y - lipTop) / 6));
+        // Cloth turns with the wrap, so the pattern leans the other way from the blade.
+        const turn = (four ? -38 : -14) * (Math.PI / 180);
+        const cx = kx * (1 + 0.16 * u * u), cy = y - top;
+        paint(inKnot, cx * Math.cos(turn) - cy * Math.sin(turn) + 31, cx * Math.sin(turn) + cy * Math.cos(turn) + 17, nx, ny, crease * edge);
+      }
+    }
+  }
+}
+
 export function renderScaledComposite(
   prep: PreparedGarment,
   template: GarmentTemplate,
@@ -925,12 +1037,16 @@ export const GarmentCanvas = forwardRef<
 
   const compose = useCallback(async () => {
     const opening = lining && !original ? openingFor(template) : null;
-    const [prep, tex, silk] = await Promise.all([
-      prepareGarment(template), prepareTexture(fabric.image), prepareTexture(opening ? lining!.image : ""),
+    const collar = original ? null : tieCollar(template);
+    const neckwear = collar && getTie(details.tie);
+    const [prep, tex, silk, tieSilk] = await Promise.all([
+      prepareGarment(template), prepareTexture(fabric.image),
+      prepareTexture(opening ? lining!.image : ""), prepareTexture(neckwear ? neckwear.tie.image : ""),
     ]);
     return (w: number, h: number) => {
       const frame = renderScaledComposite(prep, template, fabric, tex, details, original, w, h, gender, open ? opening : null);
       if (opening && silk) paintLining(frame, opening, open, silk, lining!, fabric);
+      if (neckwear && tieSilk) paintTie(frame, collar, tieSilk, neckwear, gender);
       return frame;
     };
   }, [template, gender, fabric, details, original, lining, open]);

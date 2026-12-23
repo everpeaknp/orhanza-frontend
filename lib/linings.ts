@@ -17,16 +17,16 @@ export type Lining = {
 const T = 200;
 
 const mirrored = (shape: string) => `${shape}<g transform="scale(-1 1)">${shape}</g>`;
-const at = (x: number, y: number, shape: string, rotate = 0, scale = 1) =>
+export const at = (x: number, y: number, shape: string, rotate = 0, scale = 1) =>
   `<g transform="translate(${x} ${y}) rotate(${rotate}) scale(${scale})">${shape}</g>`;
-const ring = (count: number, shape: string, start = 0) =>
+export const ring = (count: number, shape: string, start = 0) =>
   Array.from({ length: count }, (_, i) => `<g transform="rotate(${start + (360 / count) * i})">${shape}</g>`).join("");
-const dot = (x: number, y: number, r: number, fill: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
-const fill = (d: string, colour: string, extra = "") => `<path d="${d}" fill="${colour}" ${extra}/>`;
-const line = (d: string, colour: string, width = 2, extra = "") =>
+export const dot = (x: number, y: number, r: number, fill: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+export const fill = (d: string, colour: string, extra = "") => `<path d="${d}" fill="${colour}" ${extra}/>`;
+export const line = (d: string, colour: string, width = 2, extra = "") =>
   `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
-const range = (n: number) => Array.from({ length: n }, (_, i) => i);
-const grid = (n: number, draw: (x: number, y: number, column: number, row: number) => string) =>
+export const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+export const grid = (n: number, draw: (x: number, y: number, column: number, row: number) => string) =>
   range(n * n).map((i) => draw((i % n) * (T / n), Math.floor(i / n) * (T / n), i % n, Math.floor(i / n))).join("");
 
 /** Deterministic, so the server and browser draw the same tile. */
@@ -55,10 +55,10 @@ function scatter(count: number, gap: number, seed: number) {
 
 /* ── Shared motifs ───────────────────────────────────────────────────────── */
 
-const DROP = "M8-46C38-40 44 2 26 25 9 46-30 40-33 9-34-14-10-18-4-30-1-37 0-43 8-46Z";
-const LEAF = "M0 0C8-10 24-10 34 0 24 10 8 10 0 0Z";
+export const DROP = "M8-46C38-40 44 2 26 25 9 46-30 40-33 9-34-14-10-18-4-30-1-37 0-43 8-46Z";
+export const LEAF = "M0 0C8-10 24-10 34 0 24 10 8 10 0 0Z";
 
-const daisy = (petal: string, eye: string, n = 6, r = 12) =>
+export const daisy = (petal: string, eye: string, n = 6, r = 12) =>
   ring(n, `<ellipse cy="${-r * 0.62}" rx="${r * 0.27}" ry="${r * 0.42}" fill="${petal}"/>`) + dot(0, 0, r * 0.24, eye);
 
 const rose = (dark: string, mid: string, light: string) =>
@@ -289,12 +289,17 @@ const ART: Art[] = [
   ["claret", "Claret Herringbone", "Plain", "#5a1322", 0.08, () => range(5).flatMap((c) => range(12).map((r) => line(`M${c * 50} ${r * 25 - 50 + (c % 2 ? 40 : 0)}l50 ${c % 2 ? -40 : 40}`, "#7d2335", 8))).join("")],
 ];
 
-export const LININGS: Lining[] = ART.map(([id, name, category, hex, repeat, draw]) => {
-  // Drawing the motifs in the eight neighbouring tiles as well carries them over the edges.
-  const copies = [-T, 0, T].flatMap((x) => [-T, 0, T].map((y) => `<use href="#m" x="${x}" y="${y}"/>`)).join("");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}" width="512" height="512"><defs><g id="m">${draw()}</g></defs><rect width="${T}" height="${T}" fill="${hex}"/>${copies}</svg>`;
-  return { id, name, category, hex, repeat, image: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` };
-});
+/** Seamless tile: drawing the motifs in the eight neighbouring tiles carries them over the edges. */
+export function patternTile(hex: string, motifs: string, repeats = 1) {
+  const size = T * repeats;
+  const steps = range(repeats + 2).map((i) => (i - 1) * T);
+  const copies = steps.flatMap((x) => steps.map((y) => `<use href="#m" x="${x}" y="${y}"/>`)).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="512" height="512"><defs><g id="m">${motifs}</g></defs><rect width="${size}" height="${size}" fill="${hex}"/>${copies}</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+export const LININGS: Lining[] = ART.map(([id, name, category, hex, repeat, draw]) =>
+  ({ id, name, category, hex, repeat, image: patternTile(hex, draw()) }));
 
 export const LINING_CATEGORIES = Array.from(new Set(LININGS.map((l) => l.category)));
 

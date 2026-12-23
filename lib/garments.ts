@@ -136,6 +136,8 @@ export type TailoringDetails = {
   patternAngle: number;
   /** Jacket lining id from `lib/linings`; unset until the customer picks one. */
   lining?: string;
+  /** Tie worn with the shirt, as stored by `lib/ties`. */
+  tie?: string;
 };
 
 export const DEFAULT_DETAILS: TailoringDetails = {

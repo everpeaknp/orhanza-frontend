@@ -30,6 +30,7 @@ import {
   type Pieces,
 } from "@/lib/custom-made";
 import { getLining, LINING_CATEGORIES, LININGS } from "@/lib/linings";
+import { getTie, TIE_CATEGORIES, TIE_CUTS, tieCode, tieCollar, TIES } from "@/lib/ties";
 import { FabricGrid } from "./FabricGrid";
 import { GarmentIcon } from "./GarmentIcons";
 import { GarmentThumbnail } from "./GarmentThumbnail";
@@ -154,6 +155,33 @@ function ButtonColours({ value, onChange }: {
 
 const LINING_SWATCHES = LININGS.map((l) => ({ slug: l.id, name: l.name, hex: l.hex, image: l.image, thumb: l.image, note: l.category }));
 
+const TIE_SWATCHES = TIES.map((t) => ({ slug: t.id, name: t.name, hex: t.hex, image: t.image, thumb: t.thumb, note: t.category }));
+
+function CategoryFilter({ label, options, value, onChange }: {
+  label: string;
+  options: string[];
+  value: string | null;
+  onChange: (category: string | null) => void;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-x-3.5 gap-y-1.5" role="group" aria-label={label}>
+      {[null, ...options].map((c) => (
+        <button
+          key={c ?? "all"}
+          type="button"
+          aria-pressed={value === c}
+          onClick={() => onChange(c)}
+          className={`cursor-pointer border-b pb-0.5 text-[11px] transition-colors duration-300 max-md:min-h-10 max-md:text-xs ${
+            value === c ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
+          }`}
+        >
+          {c ?? "All"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Panel(props: {
   activeStep: 1 | 2 | 3 | 4;
   setActiveStep: (step: 1 | 2 | 3 | 4) => void;
@@ -232,9 +260,13 @@ export function Panel(props: {
     }
   }, [activeStep]);
   const [liningCategory, setLiningCategory] = useState<string | null>(null);
+  const [tieCategory, setTieCategory] = useState<string | null>(null);
+  const neckwear = getTie(details.tie);
+  const tieCut = neckwear?.cut ?? TIE_CUTS[0];
   const [finishError, setFinishError] = useState(false);
 
   const standaloneDesigns = [SUIT_STUDIO_SAMPLE, ...savedDesigns.filter((d) => d.standalone)];
+  const accessoryView = view === "lining" || view === "tie";
   const outfitView = view === "ensemble" || view === "ghost";
   const activePieces = PIECE_ORDER.filter((k) => pieces[k]);
   const inspectedTemplate = view === "design" ? standaloneDesign : getGarment(currentPiece, styles[currentPiece], savedDesigns);
@@ -357,21 +389,7 @@ export function Panel(props: {
                 {getLining(details.lining).name}
               </p>
               <p className="mt-1 text-[13px] text-slate">{getLining(details.lining).category} · inside your {currentFabric.name} jacket</p>
-              <div className="mt-3 flex flex-wrap gap-x-3.5 gap-y-1.5" role="group" aria-label="Lining category">
-                {[null, ...LINING_CATEGORIES].map((c) => (
-                  <button
-                    key={c ?? "all"}
-                    type="button"
-                    aria-pressed={liningCategory === c}
-                    onClick={() => setLiningCategory(c)}
-                    className={`cursor-pointer border-b pb-0.5 text-[11px] transition-colors duration-300 max-md:min-h-10 max-md:text-xs ${
-                      liningCategory === c ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
-                    }`}
-                  >
-                    {c ?? "All"}
-                  </button>
-                ))}
-              </div>
+              <CategoryFilter label="Lining category" options={LINING_CATEGORIES} value={liningCategory} onChange={setLiningCategory} />
               <div key={liningCategory} className="cm-fade mt-4">
                 <FabricGrid
                   label="Linings"
@@ -392,7 +410,60 @@ export function Panel(props: {
             </section>
           )}
 
-          {view !== "lining" && (activeStep === 1 || activeStep === 4) && (
+          {view === "tie" && (
+            <section aria-labelledby="cm-tie-h" className="cm-fade">
+              <div className="flex items-start justify-between gap-2">
+                <h2 id="cm-tie-h" className={label}>Tie ({TIES.length})</h2>
+                {neckwear && (
+                  <button type="button" onClick={() => onChangeDetails({ tie: undefined })}
+                    className="cursor-pointer text-xs underline underline-offset-2 max-md:min-h-10">
+                    No tie
+                  </button>
+                )}
+              </div>
+              <p className="mt-1.5 truncate text-[20px] font-light leading-tight tracking-[-0.02em] md:text-[22px]" aria-live="polite">
+                {neckwear?.tie.name ?? "No tie"}
+              </p>
+              <p className="mt-1 text-[13px] text-slate">
+                {neckwear ? `${neckwear.tie.category} · with your ${currentFabric.name} shirt` : "Choose a design to add one"}
+              </p>
+              <div role="group" aria-label="Tie cut" className="mt-4 grid grid-cols-3 gap-2">
+                {TIE_CUTS.map((cut) => {
+                  const on = !!neckwear && tieCut === cut;
+                  return (
+                    <button key={cut.id} type="button" aria-pressed={on}
+                      onClick={() => onChangeDetails({ tie: tieCode(neckwear?.tie ?? TIES[0], cut) })}
+                      className={`cursor-pointer border px-2.5 py-2 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${
+                        on ? "border-ink bg-ink/[0.03]" : "border-ink/18 bg-white hover:border-ink/45"
+                      }`}>
+                      <span className="block text-[11px] font-medium text-ink">{cut.name}</span>
+                      <span className="mt-0.5 block text-[10px] text-slate">{cut.detail}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <CategoryFilter label="Tie category" options={TIE_CATEGORIES} value={tieCategory} onChange={setTieCategory} />
+              <div key={tieCategory} className="cm-fade mt-4">
+                <FabricGrid
+                  label="Ties"
+                  fabrics={TIE_SWATCHES.filter((t) => !tieCategory || t.note === tieCategory)}
+                  selected={neckwear?.tie.id ?? ""}
+                  onSelect={(id) => onChangeDetails({ tie: tieCode(getTie(id)!.tie, tieCut) })}
+                />
+              </div>
+              <div className="mt-5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onFocusPiece("ghost")}
+                  className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+                >
+                  See full outfit →
+                </button>
+              </div>
+            </section>
+          )}
+
+          {!accessoryView && (activeStep === 1 || activeStep === 4) && (
             <div className="mb-3 border-b border-ink/10 pb-2 md:mb-4 md:pb-3">
               <div className="flex items-center justify-between gap-2">
                 <span className={`text-xs font-medium text-ink ${outfitView && activePieces.length > 1 ? "max-md:sr-only" : ""}`}>
@@ -419,7 +490,7 @@ export function Panel(props: {
           )}
 
           {/* 01 — Cloth / Compact Fabric Selection */}
-          {view !== "lining" && activeStep === 1 && (
+          {!accessoryView && activeStep === 1 && (
           <section aria-labelledby="cm-fabric-h" className="cm-fade">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
@@ -561,7 +632,7 @@ export function Panel(props: {
           )}
 
           {/* 02 — Silhouettes & Pieces (with garment icons & real studio photos) */}
-          {view !== "lining" && activeStep === 2 && (
+          {!accessoryView && activeStep === 2 && (
           <section aria-labelledby="cm-pieces-h" className="cm-fade">
             <div className="flex items-center justify-between">
               <h2 id="cm-pieces-h" className={label}>
@@ -715,7 +786,7 @@ export function Panel(props: {
           </section>
           )}
 
-          {view !== "lining" && activeStep === 3 && (
+          {!accessoryView && activeStep === 3 && (
           <section aria-labelledby="cm-outfit-h" className="cm-fade">
             <h2 id="cm-outfit-h" className={label}>03 · Ghost model</h2>
             <p className="mt-2 text-xs leading-5 text-slate">
@@ -782,7 +853,7 @@ export function Panel(props: {
           )}
 
           {/* 04 — Tailoring Details */}
-          {view !== "lining" && activeStep === 4 && (
+          {!accessoryView && activeStep === 4 && (
           <section aria-labelledby="cm-details-h" className="cm-fade">
             <h2 id="cm-details-h" className={label}>
               04 · Tailoring Details
@@ -827,6 +898,18 @@ export function Panel(props: {
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12px] font-medium text-ink">Jacket lining</span>
                   <span className="block truncate text-[11px] text-slate">{details.lining ? getLining(details.lining).name : "Choose a design"}</span>
+                </span>
+                <span aria-hidden>→</span>
+              </button>
+            )}
+
+            {currentPiece === "shirt" && view !== "design" && tieCollar(inspectedTemplate) && (
+              <button type="button" onClick={() => onFocusPiece("tie")}
+                className="mt-3.5 flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border border-ink/18 p-2 text-left hover:border-ink">
+                <span aria-hidden className="size-10 shrink-0 bg-cover" style={{ backgroundImage: `url("${(neckwear?.tie ?? TIES[0]).thumb}")` }} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-medium text-ink">Tie</span>
+                  <span className="block truncate text-[11px] text-slate">{neckwear?.tie.name ?? "Choose a design"}</span>
                 </span>
                 <span aria-hidden>→</span>
               </button>

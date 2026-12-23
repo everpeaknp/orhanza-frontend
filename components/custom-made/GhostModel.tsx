@@ -5,7 +5,8 @@ import type { Gender, PieceChoices, PieceFabrics, PieceKey, Pieces } from "@/lib
 import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/lib/garments";
 import { getLining } from "@/lib/linings";
 import { openingFor } from "@/lib/open-jacket";
-import { paintLining, prepareGarment, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
+import { getTie, tieCollar } from "@/lib/ties";
+import { paintLining, paintTie, prepareGarment, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
 
 // All placements share a 400 × 1000 mannequin, centred on the shirt placket.
 const layers: PieceKey[] = ["shirt", "trousers", "waistcoat", "jacket"];
@@ -52,6 +53,8 @@ type Props = {
   onTarget: (key: PieceKey) => void;
   original: boolean;
   zoom: boolean;
+  /** Upper body only, without labels, for choosing what is worn at the collar. */
+  closeUp?: boolean;
 };
 
 type LayerInput = {
@@ -61,17 +64,25 @@ type LayerInput = {
   choice: PieceChoices[PieceKey];
   original: boolean;
   pieces: Pieces;
+  closeUp: boolean;
 };
 
 async function prepareLayer(input: LayerInput) {
-  const { template, fabric, choice, original, pieces } = input;
+  const { template, fabric, choice, original, pieces, closeUp } = input;
   const [prep, texture] = await Promise.all([prepareGarment(template), prepareTexture(fabric.image)]);
   const key = template.piece;
-  const { w, h } = prep;
+  // Uploaded photos are masked pixel for pixel, so they keep their own size.
+  const scale = closeUp && (template.builtin || template.silhouette) ? 1.6 : 1;
+  const w = Math.round(prep.w * scale);
+  const h = Math.round(prep.h * scale);
   const frame = renderScaledComposite(prep, template, fabric, texture, choice.details, original, w, h, input.gender);
   const lining = key === "jacket" && !original && choice.details.lining ? getLining(choice.details.lining) : null;
   const opening = lining && openingFor(template);
   if (lining && opening) paintLining(frame, opening, false, (await prepareTexture(lining.image))!, lining, fabric);
+
+  const collar = key === "shirt" && !original ? tieCollar(template) : null;
+  const neckwear = collar && getTie(choice.details.tie);
+  if (neckwear) paintTie(frame, collar, (await prepareTexture(neckwear.tie.image))!, neckwear, input.gender);
 
   // Trim uneven photographic margins. For CMS photos the editor's masks isolate
   // the garment from the rest of the photograph, including the backdrop.
@@ -132,20 +143,21 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, trouserTop: numb
 }
 
 export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostModel(props, ref) {
-  const { gender, pieces, choices, styles, savedDesigns, fabrics, original, zoom, currentPiece, onTarget } = props;
+  const { gender, pieces, choices, styles, savedDesigns, fabrics, original, zoom, currentPiece, onTarget, closeUp = false } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const rendered = useRef<Layer[]>([]);
   const pending = useRef<Promise<HTMLCanvasElement | null> | null>(null);
   const [error, setError] = useState(false);
-  const templates = useMemo(() => layers.filter((key) => pieces[key])
-    .map((key) => getGarment(key, styles[key], savedDesigns)), [pieces, styles, savedDesigns]);
+  const templates = useMemo(() => layers.filter((key) => pieces[key] && !(closeUp && key === "trousers"))
+    .map((key) => getGarment(key, styles[key], savedDesigns)), [pieces, styles, savedDesigns, closeUp]);
 
   const legsOnly = pieces.trousers && templates.length === 1;
   const fittedTrousers = gender === "women" && !original && templates.some(t => t.piece === "trousers" && (t.builtin || t.silhouette));
   const trouserTop = (fittedTrousers ? womensPlacement : placement).trousers.top;
   const start = legsOnly ? trouserTop - 16 : 0;
-  const height = (pieces.trousers ? 1000 : pieces.jacket || pieces.shirt ? 500 : 420) - start;
+  const density = closeUp ? 4 : 2;
+  const height = closeUp ? 285 : (pieces.trousers ? 1000 : pieces.jacket || pieces.shirt ? 500 : 420) - start;
   useEffect(() => {
     const el = viewport.current;
     if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
@@ -161,15 +173,15 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       const fabric = fabrics[template.piece];
       const cached = rendered.current.find((layer) =>
         layer.template === template && layer.fabric === fabric && layer.choice === choice &&
-        layer.gender === gender && layer.original === original && layer.pieces === pieces
+        layer.gender === gender && layer.original === original && layer.pieces === pieces && layer.closeUp === closeUp
       );
-      return cached ?? prepareLayer({ gender, template, fabric, choice, original, pieces });
+      return cached ?? prepareLayer({ gender, template, fabric, choice, original, pieces, closeUp });
     });
     pending.current = Promise.all(next).then((loaded) => {
       if (cancelled) return null;
       rendered.current = loaded;
       const ctx = target.getContext("2d")!;
-      ctx.setTransform(2, 0, 0, 2, 0, -start * 2);
+      ctx.setTransform(density, 0, 0, density, 0, -start * density);
       ctx.clearRect(0, start, 400, height);
       for (const layer of loaded) drawLayer(ctx, layer, trouserTop);
       return target;
@@ -178,7 +190,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       return null;
     });
     return () => { cancelled = true; };
-  }, [templates, gender, pieces, choices, fabrics, original, start, height, trouserTop]);
+  }, [templates, gender, pieces, choices, fabrics, original, start, height, trouserTop, closeUp, density]);
 
   useImperativeHandle(ref, () => ({
     async downloadPng(filename) {
@@ -203,12 +215,15 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
   }
 
   const scale = zoom ? 1.6 : 1;
-  const figureWidth = `min(${43 * scale}cqw, ${400 * 96 * scale / height}cqh)`;
+  const figureWidth = closeUp
+    ? `min(${100 * scale}cqw, ${400 * 100 * scale / height}cqh)`
+    : `min(${43 * scale}cqw, ${400 * 96 * scale / height}cqh)`;
   const labelWidth = "clamp(84px, 25cqw, 164px)";
-  const contentWidth = zoom ? `max(100%, calc(${figureWidth} + 2 * ${labelWidth} + 2cqw))` : "100%";
+  const contentWidth = closeUp ? (zoom ? `max(100%, ${figureWidth})` : "100%") : zoom ? `max(100%, calc(${figureWidth} + 2 * ${labelWidth} + 2cqw))` : "100%";
   const reach = `clamp(50% + ${labelWidth}, 48cqw, 50% + ${labelWidth} + 8cqw)`;
   const pins = {
-    shirt: { x: 200, y: 62, row: 16 },
+    // Beside the knot when a tie is worn.
+    shirt: { x: getTie(choices.shirt.details.tie) ? 174 : 200, y: 62, row: 16 },
     waistcoat: { x: pieces.jacket ? 198 : 155, y: pieces.jacket ? 184 : 236, row: pieces.trousers ? 46 : 64 },
     jacket: { x: 303, y: 141, row: pieces.trousers ? 20 : 32 },
     trousers: { x: 262, y: 605, row: legsOnly ? 46 : 68 },
@@ -219,9 +234,10 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
         style={{ height: zoom ? "165%" : "100%", width: contentWidth }}>
         {error && <p role="alert" className="absolute text-sm text-slate">Couldn’t load the outfit. Try another style.</p>}
         <div className={error ? "invisible" : "relative"} style={{ width: figureWidth, aspectRatio: `400 / ${height}` }}>
-          <canvas ref={canvas} width={800} height={height * 2} className="block h-full w-full"
+          <canvas ref={canvas} width={400 * density} height={height * density} className="block h-full w-full"
+            style={closeUp ? { maskImage: "linear-gradient(#000 86%, transparent)" } : undefined}
             aria-label={`Ghost model wearing ${templates.map(t => t.name + " " + PIECE_TITLE[t.piece]).join(", ")}`} />
-          {templates.map((template) => {
+          {!closeUp && templates.map((template) => {
             const key = template.piece;
             const pin = pins[key];
             const cloth = fabrics[key];

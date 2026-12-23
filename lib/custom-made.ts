@@ -1,6 +1,7 @@
 /** Custom Made — typed fabric catalogue (Orhanza swatches + Suit Studio procedural & CMS uploaded swatches), pricing, and URL/shortlist helpers. */
 import manifest from "../public/custom-made/manifest.json";
 import { isLining } from "./linings";
+import { getTie } from "./ties";
 import { buttonFinish, DEFAULT_DETAILS, DEFAULT_STYLES, getGarment, PIECE_ORDER, PIECE_TITLE, type GarmentTemplate, type Styles, type TailoringDetails } from "./garments";
 import type { StudioFabricRecord } from "./suit-studio-server";
 
@@ -249,7 +250,7 @@ function fabricSlug(value?: string) {
 export function parseChoices(params: ChoiceParams): PieceChoices {
   return mapPieces((piece) => {
     const raw = params[`${piece}Details`];
-    const [button, lapel, repeat, angle, lining] = typeof raw === "string" ? raw.split(",") : [];
+    const [button, lapel, repeat, angle, lining, tie] = typeof raw === "string" ? raw.split(",") : [];
     return {
       slug: fabricSlug(params[`${piece}Fabric`] ?? params.fabric),
       details: {
@@ -258,13 +259,14 @@ export function parseChoices(params: ChoiceParams): PieceChoices {
         repeatValue: Number(repeat) >= 8 && Number(repeat) <= 100 ? Number(repeat) : DEFAULT_DETAILS.repeatValue,
         patternAngle: Number(angle) >= -45 && Number(angle) <= 180 ? Number(angle) : DEFAULT_DETAILS.patternAngle,
         ...(isLining(lining) && { lining }),
+        ...(getTie(tie) && { tie }),
       },
     };
   });
 }
 
 const detailCode = (d: TailoringDetails) =>
-  [d.buttonFinish, Number(d.contrastLapel), d.repeatValue, d.patternAngle, ...(d.lining ? [d.lining] : [])].join(",");
+  [d.buttonFinish, Number(d.contrastLapel), d.repeatValue, d.patternAngle, ...(d.lining || d.tie ? [d.lining ?? ""] : []), ...(d.tie ? [d.tie] : [])].join(",");
 
 /** Keep single-cloth links and saved keys compatible. Only included pieces affect the order. */
 export function commissionLinks(choices: PieceChoices, pieces: Pieces, gender: Gender, styles: Styles) {

@@ -43,6 +43,7 @@ import {
   type TailoringDetails,
 } from "@/lib/garments";
 import { getLining } from "@/lib/linings";
+import { getTie, TIES, tieCollar } from "@/lib/ties";
 import type { StudioDesignRecord, StudioFabricRecord } from "@/lib/suit-studio-server";
 import { FinishSheet } from "./FinishSheet";
 import { FitAdvisorDrawer } from "./FitAdvisorDrawer";
@@ -257,7 +258,7 @@ export function CustomMade({
   const studioOnly = view === "design" && standaloneDesign.standalone;
   const currentPiece = view === "ensemble" || view === "ghost"
     ? (pieces[target] ? target : PIECE_ORDER.find((k) => pieces[k]) ?? target)
-    : view === "lining" ? "jacket" : view === "design" ? standaloneDesign.piece : view;
+    : view === "lining" ? "jacket" : view === "tie" ? "shirt" : view === "design" ? standaloneDesign.piece : view;
   const { slug: fabricSlug, details } = studioOnly ? studioChoice : choices[currentPiece];
   const updateChoice = useCallback((patch: Partial<PieceChoices[PieceKey]>) => {
     if (studioOnly) setStudioChoice((prev) => ({ ...prev, ...patch }));
@@ -269,6 +270,22 @@ export function CustomMade({
       // The lining on show is the one ordered, so opening the view picks the first.
       setChoices(({ jacket, ...rest }) => ({
         ...rest, jacket: { ...jacket, details: { ...jacket.details, lining: getLining(jacket.details.lining).id } },
+      }));
+    }
+    else if (next === "tie") {
+      // A tie needs a shirt with a collar to sit under.
+      setTarget("shirt");
+      if (!tieCollar(getGarment("shirt", styles.shirt, savedDesigns))) {
+        setStyles((prev) => ({ ...prev, shirt: DEFAULT_STYLES.shirt }));
+      }
+      setPieces((prev) => ({ ...prev, shirt: true }));
+      setChoices(({ shirt, jacket, ...rest }) => ({
+        ...rest, jacket,
+        shirt: {
+          // A shirt that was not chosen yet starts white rather than in the suit's cloth.
+          slug: !pieces.shirt && shirt.slug === jacket.slug ? WHITE_COTTON.slug : shirt.slug,
+          details: { ...shirt.details, tie: getTie(shirt.details.tie) ? shirt.details.tie : TIES[0].id },
+        },
       }));
     }
     else if (next !== "design" && next !== "ensemble" && next !== "ghost") setTarget(next);
@@ -1343,7 +1360,7 @@ export function CustomMade({
             setActiveStep={(step) => {
               setActiveStep(step);
               if (step === 3) setView("ghost");
-              else if (view === "lining") setView("jacket");
+              else if (view === "lining" || view === "tie") setView(currentPiece);
             }}
             pieceFabrics={pieceFabrics}
             currentPiece={currentPiece}
@@ -1365,7 +1382,7 @@ export function CustomMade({
             pieces={pieces}
             onTogglePiece={togglePiece}
             styles={styles}
-            onSelectStyle={(piece, id) => selectStyle(piece, id, view === "ghost")}
+            onSelectStyle={(piece, id) => selectStyle(piece, id, view === "ghost" || view === "tie")}
             details={details}
             onChangeDetails={changeDetails}
             view={view}

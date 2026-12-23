@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Fabric, Gender, PieceKey, Pieces, PieceChoices, PieceFabrics } from "@/lib/custom-made";
 import { getLining } from "@/lib/linings";
 import { openingFor } from "@/lib/open-jacket";
+import { getTie, tieCollar } from "@/lib/ties";
 import {
   DEFAULT_STYLES,
   garmentsFor,
@@ -29,7 +30,7 @@ const StudioEditorCanvas = dynamic(
   { loading: () => <div aria-hidden className="h-full w-full bg-white" /> }
 );
 
-export type StageView = "ensemble" | "ghost" | "lining" | PieceKey | "design";
+export type StageView = "ensemble" | "ghost" | "lining" | "tie" | PieceKey | "design";
 
 /** Display order matching user request: Jacket -> Waistcoat -> Trousers */
 const ICON_PIECE_ORDER: PieceKey[] = ["jacket", "waistcoat", "trousers", "shirt"];
@@ -163,6 +164,7 @@ export function Stage({
   }, [effectiveView, standaloneDesign.id, editing, fabric.slug, details.buttonFinish, gender]);
 
   const liningView = effectiveView === "lining";
+  const tieView = effectiveView === "tie";
   const jacketLining = choices.jacket.details.lining ? getLining(choices.jacket.details.lining) : undefined;
   const jacketTemplate = getGarment("jacket", styles.jacket, savedDesigns);
   // Uploaded photographs have no traced opening, so the lining is shown on a studio jacket.
@@ -174,6 +176,7 @@ export function Stage({
   /** Piece whose styles are offered under the garment. */
   const stylePiece: PieceKey | null =
     liningView ? "jacket"
+    : tieView ? "shirt"
     : effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "design" ? null
     : effectiveView;
 
@@ -345,7 +348,7 @@ export function Stage({
   }
 
   const activePieceOptions = stylePiece
-    ? garmentsFor(stylePiece, savedDesigns).filter((g) => !liningView || openingFor(g))
+    ? garmentsFor(stylePiece, savedDesigns).filter((g) => (!liningView || openingFor(g)) && (!tieView || tieCollar(g)))
     : [];
 
   // ── CUSTOMER PREVIEW STAGE ──
@@ -400,6 +403,16 @@ export function Stage({
           <button
             type="button"
             role="tab"
+            aria-selected={tieView}
+            onClick={() => onView("tie")}
+            className={pillClass(tieView)}
+          >
+            Tie
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-label="Ghost model"
             aria-selected={effectiveView === "ghost"}
             onClick={() => onView("ghost")}
@@ -411,7 +424,7 @@ export function Stage({
 
         {/* Top-right: Suit Studio inspection tools (View original photo, Zoom details, Download preview) */}
         <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm studio-compact:absolute studio-compact:top-1/2 studio-compact:right-2 studio-compact:-translate-y-1/2 studio-compact:flex-col studio-compact:[&>button]:grid studio-compact:[&>button]:size-10 studio-compact:[&>button]:place-items-center studio-wide:lg:ml-0">
-        {!liningView && <button
+        {!liningView && !tieView && <button
           type="button"
           aria-pressed={original}
           onClick={() => setOriginal((o) => !o)}
@@ -436,7 +449,7 @@ export function Stage({
           type="button"
           onClick={() =>
             primaryRef.current?.downloadPng(
-              effectiveView === "ghost" ? "orhanza-outfit.png" : `orhanza-${focusedTemplate.id}-${fabric.slug}.png`
+              effectiveView === "ghost" || tieView ? "orhanza-outfit.png" : `orhanza-${focusedTemplate.id}-${fabric.slug}.png`
             )
           }
           className={pillClass(false)}
@@ -455,8 +468,10 @@ export function Stage({
           !stylePiece ? "pb-2 studio-wide:pb-20" : "pb-16 studio-wide:pb-44"
         }`}
       >
-        {effectiveView === "ghost" ? (
+        {effectiveView === "ghost" || tieView ? (
           <GhostModel
+            key={effectiveView}
+            closeUp={tieView}
             ref={primaryRef}
             gender={gender}
             pieces={pieces}
@@ -467,7 +482,7 @@ export function Stage({
             currentPiece={currentPiece}
             onTarget={onTarget}
             zoom={zoom}
-            original={original}
+            original={original && !tieView}
           />
         ) : effectiveView === "ensemble" ? (
           <motion.div
@@ -577,7 +592,7 @@ export function Stage({
                   type="button"
                   aria-pressed={isSel}
                   title={`${opt.name} — ${opt.detail}`}
-                  onClick={() => onSelectStyle?.(stylePiece, opt.id, liningView)}
+                  onClick={() => onSelectStyle?.(stylePiece, opt.id, liningView || tieView)}
                   className={`flex h-11 w-24 shrink-0 cursor-pointer items-center justify-center gap-1 border px-1 py-1 text-center transition-colors studio-wide:h-[78px] studio-wide:w-[70px] studio-wide:flex-col studio-wide:lg:w-[144px] studio-wide:lg:flex-row studio-wide:lg:gap-2 studio-wide:lg:px-2 studio-wide:lg:py-2 ${
                     isSel ? "border-ink bg-ink/[0.05]" : "border-ink/12 bg-white hover:border-ink/45"
                   }`}
@@ -594,7 +609,7 @@ export function Stage({
             })}
           </div>
 
-          {onTogglePiece && !liningView && (
+          {onTogglePiece && !liningView && !tieView && (
             <button
               type="button"
               aria-pressed={pieces[stylePiece]}
@@ -620,10 +635,11 @@ export function Stage({
         aria-live="polite"
       >
         <p className="pointer-events-none label-micro truncate text-slate">
-          {liningView ? "Lining" : fabric.category} · {focusedTemplate.name}
+          {liningView ? "Lining" : tieView ? "Tie" : fabric.category} · {focusedTemplate.name}
         </p>
         <p className="pointer-events-none mt-0.5 truncate text-[14px] font-medium text-ink studio-wide:mt-1 studio-wide:text-[16px]">
-          {liningView ? getLining(choices.jacket.details.lining).name : fabric.name}
+          {liningView ? getLining(choices.jacket.details.lining).name
+            : tieView ? getTie(choices.shirt.details.tie)?.tie.name ?? "No tie" : fabric.name}
         </p>
         {effectiveView === "design" && <p className="pointer-events-none mt-0.5 hidden truncate text-sm text-slate xl:block">
           {PIECE_TITLE[focusedTemplate.piece]} · {focusedTemplate.detail}

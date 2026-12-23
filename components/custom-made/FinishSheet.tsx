@@ -9,6 +9,7 @@ import { useShortlist } from "@/components/ShortlistProvider";
 import { buttonFinish, getGarment, type GarmentTemplate, type Styles } from "@/lib/garments";
 import { useLenis } from "@/lib/lenis";
 import { getLining } from "@/lib/linings";
+import { getTie, tieCollar } from "@/lib/ties";
 import { DELIVERY_TEXT, genderLabel, lineItems, type PieceChoices, type PieceFabrics, type Gender, type Pieces } from "@/lib/custom-made";
 import type { FitRecommendation } from "@/lib/fit-advisor";
 
@@ -119,11 +120,14 @@ export function FinishSheet({
                 {items.map((i) => {
                   const fabric = pieceFabrics[i.key];
                   const details = choices[i.key].details;
-                  const { regions } = getGarment(i.key, styles[i.key], savedDesigns);
+                  const garment = getGarment(i.key, styles[i.key], savedDesigns);
+                  const { regions } = garment;
+                  const neckwear = i.key === "shirt" && tieCollar(garment) ? getTie(details.tie) : null;
                   const finishes = [
                     regions.some((r) => r.kind === "lapel") && (details.contrastLapel ? "Black satin lapel" : "Matching lapel"),
                     regions.some((r) => r.kind === "button") && `${buttonFinish(details.buttonFinish).name} buttons`,
                     i.key === "jacket" && details.lining && `${getLining(details.lining).name} lining`,
+                    neckwear && `${neckwear.tie.name} tie, ${neckwear.cut.name.toLowerCase()}`,
                   ].filter(Boolean).join(" · ");
                   return (
                   <li key={i.key} className="flex items-start justify-between gap-4 py-3.5 text-[14px] text-ink">
