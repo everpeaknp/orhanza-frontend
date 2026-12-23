@@ -3,7 +3,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Gender, PieceChoices, PieceFabrics, PieceKey, Pieces } from "@/lib/custom-made";
 import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/lib/garments";
-import { prepareGarment, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
+import { getLining } from "@/lib/linings";
+import { openingFor } from "@/lib/open-jacket";
+import { paintLining, prepareGarment, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
 
 // All placements share a 400 × 1000 mannequin, centred on the shirt placket.
 const layers: PieceKey[] = ["shirt", "trousers", "waistcoat", "jacket"];
@@ -67,6 +69,9 @@ async function prepareLayer(input: LayerInput) {
   const key = template.piece;
   const { w, h } = prep;
   const frame = renderScaledComposite(prep, template, fabric, texture, choice.details, original, w, h, input.gender);
+  const lining = key === "jacket" && !original && choice.details.lining ? getLining(choice.details.lining) : null;
+  const opening = lining && openingFor(template);
+  if (lining && opening) paintLining(frame, opening, false, (await prepareTexture(lining.image))!, lining, fabric);
 
   // Trim uneven photographic margins. For CMS photos the editor's masks isolate
   // the garment from the rest of the photograph, including the backdrop.

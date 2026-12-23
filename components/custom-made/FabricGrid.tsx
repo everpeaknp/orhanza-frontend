@@ -5,12 +5,16 @@ import type { KeyboardEvent } from "react";
 import { formatNpr, type Fabric } from "@/lib/custom-made";
 import { prepareTexture } from "./GarmentCanvas";
 
+type Swatch = Pick<Fabric, "slug" | "name" | "hex" | "image" | "thumb" | "kind"> & { priceNpr?: number; note?: string };
+
 export function FabricGrid({
   fabrics,
   selected,
   onSelect,
+  label = "Fabrics",
 }: {
-  fabrics: Fabric[];
+  label?: string;
+  fabrics: Swatch[];
   selected: string;
   onSelect: (slug: string) => void;
 }) {
@@ -30,16 +34,17 @@ export function FabricGrid({
   }
 
   return (
-    <div role="group" aria-label="Fabrics" onKeyDown={onKeyDown} className="grid grid-cols-4 gap-x-2 gap-y-3.5">
+    <div role="group" aria-label={label} onKeyDown={onKeyDown} className="grid grid-cols-4 gap-x-2 gap-y-3.5">
       {fabrics.map((f, i) => {
         const on = f.slug === selected;
+        const note = f.note ?? (f.priceNpr === undefined ? "" : formatNpr(f.priceNpr));
         return (
           <button
             key={f.slug}
             data-tile
             type="button"
             aria-pressed={on}
-            aria-label={`${f.name}, ${formatNpr(f.priceNpr)}`}
+            aria-label={`${f.name}, ${note}`}
             tabIndex={f.slug === roving ? 0 : -1}
             onClick={() => onSelect(f.slug)}
             onPointerEnter={() => {
@@ -79,7 +84,7 @@ export function FabricGrid({
             <span className="cm-name mt-1.5 block truncate text-[11px] font-medium leading-tight text-ink transition-colors duration-300">
               {f.name}
             </span>
-            <span className="mt-0.5 block text-[10px] leading-tight text-slate">{formatNpr(f.priceNpr)}</span>
+            <span className="mt-0.5 block text-[10px] leading-tight text-slate">{note}</span>
           </button>
         );
       })}

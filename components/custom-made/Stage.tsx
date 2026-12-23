@@ -5,7 +5,10 @@ import { motion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import type { Fabric, Gender, PieceKey, Pieces, PieceChoices, PieceFabrics } from "@/lib/custom-made";
+import { getLining } from "@/lib/linings";
+import { openingFor } from "@/lib/open-jacket";
 import {
+  DEFAULT_STYLES,
   garmentsFor,
   getGarment,
   PIECE_ORDER,
@@ -19,8 +22,6 @@ import {
 import { GarmentCanvas, type GarmentCanvasHandle } from "./GarmentCanvas";
 import { GarmentThumbnail } from "./GarmentThumbnail";
 import { GhostModel } from "./GhostModel";
-import { OpenJacket } from "./OpenJacket";
-import { getLining } from "@/lib/linings";
 import type { DraftDesign, EditorTool, SilhouetteInfo } from "./StudioEditorCanvas";
 
 const StudioEditorCanvas = dynamic(
@@ -161,9 +162,20 @@ export function Stage({
     setOriginal(false);
   }, [effectiveView, standaloneDesign.id, editing, fabric.slug, details.buttonFinish, gender]);
 
+  const liningView = effectiveView === "lining";
+  const jacketLining = choices.jacket.details.lining ? getLining(choices.jacket.details.lining) : undefined;
+  const jacketTemplate = getGarment("jacket", styles.jacket, savedDesigns);
+  // Uploaded photographs have no traced opening, so the lining is shown on a studio jacket.
   const focusedTemplate = effectiveView === "design"
     ? standaloneDesign
+    : liningView
+    ? openingFor(jacketTemplate) ? jacketTemplate : getGarment("jacket", DEFAULT_STYLES.jacket)
     : getGarment(currentPiece, styles[currentPiece], savedDesigns);
+  /** Piece whose styles are offered under the garment. */
+  const stylePiece: PieceKey | null =
+    liningView ? "jacket"
+    : effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "design" ? null
+    : effectiveView;
 
   useEffect(() => {
     const item = selectedStyle.current;
@@ -332,10 +344,9 @@ export function Stage({
     );
   }
 
-  const activePieceOptions =
-    effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "lining" && effectiveView !== "design"
-      ? garmentsFor(effectiveView, savedDesigns)
-      : [];
+  const activePieceOptions = stylePiece
+    ? garmentsFor(stylePiece, savedDesigns).filter((g) => !liningView || openingFor(g))
+    : [];
 
   // ── CUSTOMER PREVIEW STAGE ──
   return (
@@ -400,7 +411,7 @@ export function Stage({
 
         {/* Top-right: Suit Studio inspection tools (View original photo, Zoom details, Download preview) */}
         <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm studio-compact:absolute studio-compact:top-1/2 studio-compact:right-2 studio-compact:-translate-y-1/2 studio-compact:flex-col studio-compact:[&>button]:grid studio-compact:[&>button]:size-10 studio-compact:[&>button]:place-items-center studio-wide:lg:ml-0">
-        {effectiveView !== "lining" && <button
+        {!liningView && <button
           type="button"
           aria-pressed={original}
           onClick={() => setOriginal((o) => !o)}
@@ -421,7 +432,7 @@ export function Stage({
           <span className="hidden studio-wide:inline">{zoom ? "100%" : "Zoom"}</span>
           {zoom ? <ZoomOut className="studio-wide:hidden" size={18} aria-hidden /> : <ZoomIn className="studio-wide:hidden" size={18} aria-hidden />}
         </button>
-        {effectiveView !== "lining" && <button
+        <button
           type="button"
           onClick={() =>
             primaryRef.current?.downloadPng(
@@ -434,24 +445,17 @@ export function Stage({
         >
           <span className="hidden studio-wide:inline">PNG ↓</span>
           <Download className="studio-wide:hidden" size={18} aria-hidden />
-        </button>}
+        </button>
         </div>
       </div>
 
       {/* Center Canvas Stage */}
       <div
         className={`flex min-h-0 flex-1 items-center justify-center pr-16 pl-2 pt-2 studio-wide:px-6 studio-wide:pt-4 ${
-          effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "lining" || effectiveView === "design" ? "pb-2 studio-wide:pb-20" : "pb-16 studio-wide:pb-44"
+          !stylePiece ? "pb-2 studio-wide:pb-20" : "pb-16 studio-wide:pb-44"
         }`}
       >
-        {effectiveView === "lining" ? (
-          <OpenJacket
-            fabric={pieceFabrics.jacket}
-            lining={getLining(choices.jacket.details.lining)}
-            details={choices.jacket.details}
-            className={`h-full w-full transition-transform duration-300 ${zoom ? "scale-150" : ""}`}
-          />
-        ) : effectiveView === "ghost" ? (
+        {effectiveView === "ghost" ? (
           <GhostModel
             ref={primaryRef}
             gender={gender}
@@ -500,6 +504,7 @@ export function Stage({
                       fabric={cloth}
                       details={choices[k].details}
                       original={original}
+                      lining={k === "jacket" ? jacketLining : undefined}
                       ariaLabel={`${tmpl.name} ${PIECE_TITLE[k].toLowerCase()} in ${cloth.name}`}
                       className={`max-h-full max-w-full object-contain transition-transform duration-300 ${zoom ? "scale-150" : "group-hover:scale-[1.03]"}`}
                     />
@@ -548,19 +553,23 @@ export function Stage({
               template={focusedTemplate}
               fabric={fabric}
               details={details}
-              original={original}
-              ariaLabel={`${focusedTemplate.name} in ${fabric.name}`}
+              original={original && !liningView}
+              open={liningView}
+              lining={liningView ? getLining(choices.jacket.details.lining) : effectiveView === "jacket" ? jacketLining : undefined}
+              ariaLabel={liningView
+                ? `${focusedTemplate.name} jacket hanging open in ${fabric.name}, ${getLining(choices.jacket.details.lining).name} lining`
+                : `${focusedTemplate.name} in ${fabric.name}`}
               className="max-h-full max-w-full object-contain"
             />
           </motion.div>
         )}
       </div>
 
-      {effectiveView !== "ensemble" && effectiveView !== "ghost" && effectiveView !== "lining" && effectiveView !== "design" && (
+      {stylePiece && (
         <div data-style-selector className="absolute bottom-1 left-1/2 z-20 flex w-max max-w-[95%] -translate-x-1/2 items-center justify-center gap-2 border border-ink/15 bg-white/95 p-1 shadow-sm backdrop-blur-sm studio-wide:bottom-16 studio-wide:p-2">
-          <div role="group" aria-label={`${PIECE_TITLE[effectiveView]} styles`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto">
+          <div role="group" aria-label={`${PIECE_TITLE[stylePiece]} styles`} className="no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto">
             {activePieceOptions.map((opt) => {
-              const isSel = styles[effectiveView] === opt.id;
+              const isSel = focusedTemplate.id === opt.id;
               return (
                 <button
                   key={opt.id}
@@ -568,7 +577,7 @@ export function Stage({
                   type="button"
                   aria-pressed={isSel}
                   title={`${opt.name} — ${opt.detail}`}
-                  onClick={() => onSelectStyle?.(effectiveView, opt.id)}
+                  onClick={() => onSelectStyle?.(stylePiece, opt.id, liningView)}
                   className={`flex h-11 w-24 shrink-0 cursor-pointer items-center justify-center gap-1 border px-1 py-1 text-center transition-colors studio-wide:h-[78px] studio-wide:w-[70px] studio-wide:flex-col studio-wide:lg:w-[144px] studio-wide:lg:flex-row studio-wide:lg:gap-2 studio-wide:lg:px-2 studio-wide:lg:py-2 ${
                     isSel ? "border-ink bg-ink/[0.05]" : "border-ink/12 bg-white hover:border-ink/45"
                   }`}
@@ -585,19 +594,19 @@ export function Stage({
             })}
           </div>
 
-          {onTogglePiece && (
+          {onTogglePiece && !liningView && (
             <button
               type="button"
-              aria-pressed={pieces[effectiveView]}
-              onClick={() => onTogglePiece(effectiveView)}
-              title={`${pieces[effectiveView] ? "Remove" : "Include"} ${PIECE_TITLE[effectiveView].toLowerCase()} in suit`}
+              aria-pressed={pieces[stylePiece]}
+              onClick={() => onTogglePiece(stylePiece)}
+              title={`${pieces[stylePiece] ? "Remove" : "Include"} ${PIECE_TITLE[stylePiece].toLowerCase()} in suit`}
               className={`flex h-11 w-20 shrink-0 cursor-pointer items-center justify-center border px-1 text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors studio-wide:w-24 studio-wide:px-2 studio-wide:lg:w-[116px] studio-wide:lg:text-xs ${
-                pieces[effectiveView]
+                pieces[stylePiece]
                   ? "border-ink bg-ink text-ivory hover:bg-transparent hover:text-ink"
                   : "border-ink/35 bg-white text-ink hover:border-ink hover:bg-ink hover:text-ivory"
               }`}
             >
-              {pieces[effectiveView] ? "✓ In suit" : "+ Include"}
+              {pieces[stylePiece] ? "✓ In suit" : "+ Include"}
             </button>
           )}
         </div>
@@ -606,15 +615,15 @@ export function Stage({
       {/* Bottom-left editorial caption & CC BY 2.0 sample photo attribution */}
       <div
         className={`absolute bottom-3 left-3 z-10 studio-wide:left-6 ${
-          effectiveView === "ensemble" || effectiveView === "ghost" || effectiveView === "lining" ? "hidden" : "hidden studio-wide:lg:block studio-wide:lg:max-w-[26%]"
+          effectiveView === "ensemble" || effectiveView === "ghost" ? "hidden" : "hidden studio-wide:lg:block studio-wide:lg:max-w-[26%]"
         }`}
         aria-live="polite"
       >
         <p className="pointer-events-none label-micro truncate text-slate">
-          {fabric.category} · {effectiveView === "ensemble" ? "Ensemble" : focusedTemplate.name}
+          {liningView ? "Lining" : fabric.category} · {focusedTemplate.name}
         </p>
         <p className="pointer-events-none mt-0.5 truncate text-[14px] font-medium text-ink studio-wide:mt-1 studio-wide:text-[16px]">
-          {fabric.name}
+          {liningView ? getLining(choices.jacket.details.lining).name : fabric.name}
         </p>
         {effectiveView === "design" && <p className="pointer-events-none mt-0.5 hidden truncate text-sm text-slate xl:block">
           {PIECE_TITLE[focusedTemplate.piece]} · {focusedTemplate.detail}

@@ -12,6 +12,8 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { WHITE_COTTON, type Fabric, type Gender } from "@/lib/custom-made";
 import { garmentFit } from "@/lib/garment-fit";
+import type { Lining } from "@/lib/linings";
+import { openGarment, openingFor, type Opening } from "@/lib/open-jacket";
 import {
   buttonFinish,
   DEFAULT_DETAILS,
@@ -593,6 +595,68 @@ function proceduralFactor(kind: Fabric["kind"], uNorm: number, vNorm: number, x:
   return pattern;
 }
 
+/** Paints the chosen lining behind the jacket fronts of a finished frame. */
+export function paintLining(
+  frame: ImageData,
+  opening: Opening,
+  open: boolean,
+  tex: MipTexture,
+  lining: Lining,
+  fabric: Fabric
+) {
+  const { width: w, height: h, data } = frame;
+  const { edges, neck, hem, fold } = openGarment(opening, open);
+  const tile = lining.repeat * w;
+  const lod = Math.max(0, Math.log2(tex.levels[0].w / tile) - 0.35);
+  const cloth = hexRgb(fabric.hex);
+  const a: [number, number, number] = [0, 0, 0];
+  const b: [number, number, number] = [0, 0, 0];
+  const strip = 0.011 * h;
+  const hemY = hem * h;
+  const shadow = (open ? 0.03 : 0.02) * w;
+
+  for (let y = 0; y < h; y++) {
+    if (y > hemY + 1) break;
+    const v = (y + 0.5) / h;
+    const [leftEdge, rightEdge] = edges(v);
+    const left = leftEdge * w;
+    const right = rightEdge * w;
+    if (right - left < 0.5) continue;
+    const mid = (fold * w + (left + right) / 2) / 2;
+    for (let x = Math.max(0, Math.floor(left) - 1); x <= Math.min(w - 1, Math.ceil(right)); x++) {
+      const top = neck((x + 0.5) / w) * h;
+      const cover = Math.max(0, Math.min(1, x + 1 - left)) * Math.max(0, Math.min(1, right - x))
+        * Math.max(0, Math.min(1, y + 1 - top)) * Math.max(0, Math.min(1, hemY - y));
+      if (cover <= 0) continue;
+
+      // The back curves away from the viewer, so the print tightens towards the sides.
+      const half = 0.25 * w;
+      const across = Math.max(-0.98, Math.min(0.98, (x + 0.5 - mid) / half));
+      const drape = Math.sin(across * 9 + v * 2.2) * 0.5 + Math.sin(across * 4.3 - v * 3) * 0.5;
+      const px = Math.asin(across * 0.92) * half + drape * 0.004 * w;
+      const py = y - top + across * across * 0.02 * h;
+      sampleTrilinear(tex, px / tile + 0.5, py / tile, lod, a, b);
+
+      const pleat = (x + 0.5 - fold * w) / w;
+      const seam = Math.exp(-((pleat / 0.0022) ** 2)) * 0.3 - Math.exp(-(((pleat - 0.007) / 0.005) ** 2)) * 0.1;
+      const cast = 0.62 * Math.exp(-Math.max(0, x - left) / shadow) + 0.5 * Math.exp(-Math.max(0, right - x) / shadow);
+      const collar = 0.5 * Math.exp(-Math.max(0, y - top) / (0.022 * h));
+      const shade = Math.max(0.1, (0.97 - 0.26 * across * across + drape * 0.13) * (1 - Math.min(0.8, cast)) * (1 - collar) * (1 - seam) * (1 - 0.16 * v));
+      const sheen = Math.max(0, drape) ** 2 * 22 * (1 - Math.min(1, cast * 1.4)) * (1 - collar);
+
+      const hemCloth = y > hemY - strip;
+      const k = (y * w + x) * 4;
+      const base = data[k + 3] / 255 * (1 - cover);
+      const alpha = cover + base;
+      for (let c = 0; c < 3; c++) {
+        const colour = hemCloth ? cloth[c] * 0.55 * shade : softByte(a[c] * shade + sheen);
+        data[k + c] = (colour * cover + data[k + c] * base) / alpha;
+      }
+      data[k + 3] = alpha * 255;
+    }
+  }
+}
+
 export function renderScaledComposite(
   prep: PreparedGarment,
   template: GarmentTemplate,
@@ -602,7 +666,8 @@ export function renderScaledComposite(
   original: boolean,
   outW: number,
   outH: number,
-  gender: Gender = "men"
+  gender: Gender = "men",
+  opening: Opening | null = null
 ): ImageData {
   const {
     w: sw,
@@ -647,19 +712,24 @@ export function renderScaledComposite(
   const sampB: [number, number, number] = [0, 0, 0];
   const sampLapel: [number, number, number] = [0, 0, 0];
 
-  const scaleX = sw / outW;
-  const scaleY = sh / outH;
   const fit = original ? null : garmentFit(template, gender);
+  const spread = opening ? openGarment(opening, true).sourceAt : null;
 
   for (let y = 0; y < outH; y++) {
-    const sourceX = fit?.((y + 0.5) / outH);
-    const sy = Math.min(sh - 1.001, Math.max(0, (y + 0.5) * scaleY - 0.5));
-    const sy0 = Math.floor(sy);
-    const sy1 = Math.min(sh - 1, sy0 + 1);
-    const fy = sy - sy0;
+    const outV = (y + 0.5) / outH;
+    const rowFit = fit?.(outV);
+    const rowSpread = spread?.(outV);
 
     for (let x = 0; x < outW; x++) {
-      const sampleX = sourceX ? sourceX((x + 0.5) / outW) * sw : (x + 0.5) * scaleX;
+      let u = (x + 0.5) / outW;
+      let v = outV;
+      if (rowSpread) [u, v] = rowSpread(u);
+      if (rowFit) u = rowFit(u);
+      const sampleX = u * sw;
+      const sy = Math.min(sh - 1.001, Math.max(0, v * sh - 0.5));
+      const sy0 = Math.floor(sy);
+      const sy1 = Math.min(sh - 1, sy0 + 1);
+      const fy = sy - sy0;
       const sx = Math.min(sw - 1.001, Math.max(0, sampleX - 0.5));
       const sx0 = Math.floor(sx);
       const sx1 = Math.min(sw - 1, sx0 + 1);
@@ -841,14 +911,29 @@ export const GarmentCanvas = forwardRef<
     original?: boolean;
     className?: string;
     ariaLabel?: string;
+    lining?: Lining;
+    /** Swings the fronts open to show the lining. */
+    open?: boolean;
   }
 >(function GarmentCanvas(
-  { template, gender = "men", fabric, details = DEFAULT_DETAILS, original = false, className = "", ariaLabel },
+  { template, gender = "men", fabric, details = DEFAULT_DETAILS, original = false, className = "", ariaLabel, lining, open = false },
   ref
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const renderToken = useRef(0);
   const [pixelHeight, setPixelHeight] = useState(0);
+
+  const compose = useCallback(async () => {
+    const opening = lining && !original ? openingFor(template) : null;
+    const [prep, tex, silk] = await Promise.all([
+      prepareGarment(template), prepareTexture(fabric.image), prepareTexture(opening ? lining!.image : ""),
+    ]);
+    return (w: number, h: number) => {
+      const frame = renderScaledComposite(prep, template, fabric, tex, details, original, w, h, gender, open ? opening : null);
+      if (opening && silk) paintLining(frame, opening, open, silk, lining!, fabric);
+      return frame;
+    };
+  }, [template, gender, fabric, details, original, lining, open]);
 
   const measure = useCallback(() => {
     const c = canvasRef.current;
@@ -871,12 +956,12 @@ export const GarmentCanvas = forwardRef<
 
   useImperativeHandle(ref, () => ({
     downloadPng(filename: string) {
-      Promise.all([prepareGarment(template), prepareTexture(fabric.image)])
-        .then(([prep, tex]) => {
+      compose()
+        .then((render) => {
           const ratio = Math.min(1, EXPORT_MAX / Math.max(template.w, template.h));
           const ew = Math.max(1, Math.round(template.w * ratio));
           const eh = Math.max(1, Math.round(template.h * ratio));
-          const frame = renderScaledComposite(prep, template, fabric, tex, details, original, ew, eh, gender);
+          const frame = render(ew, eh);
 
           const tmp = document.createElement("canvas");
           tmp.width = ew;
@@ -908,13 +993,13 @@ export const GarmentCanvas = forwardRef<
     const targetW = Math.max(1, Math.round((targetH * safeW) / safeH));
 
     let rafId = 0;
-    Promise.all([prepareGarment(template), prepareTexture(fabric.image)])
-      .then(([prep, tex]) => {
+    compose()
+      .then((render) => {
         if (token !== renderToken.current) return;
         rafId = requestAnimationFrame(() => {
           const c = canvasRef.current;
           if (!c || token !== renderToken.current) return;
-          const frame = renderScaledComposite(prep, template, fabric, tex, details, original, targetW, targetH, gender);
+          const frame = render(targetW, targetH);
           if (c.width !== targetW || c.height !== targetH) {
             c.width = targetW;
             c.height = targetH;
@@ -927,7 +1012,7 @@ export const GarmentCanvas = forwardRef<
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [template, gender, fabric, details, original, pixelHeight]);
+  }, [compose, template.w, template.h, pixelHeight]);
 
   const safeH = Math.max(1, template.h || 800);
   const safeW = Math.max(1, template.w || 800);

@@ -42,6 +42,7 @@ import {
   type Styles,
   type TailoringDetails,
 } from "@/lib/garments";
+import { getLining } from "@/lib/linings";
 import type { StudioDesignRecord, StudioFabricRecord } from "@/lib/suit-studio-server";
 import { FinishSheet } from "./FinishSheet";
 import { FitAdvisorDrawer } from "./FitAdvisorDrawer";
@@ -263,7 +264,13 @@ export function CustomMade({
     else setChoices((prev) => ({ ...prev, [currentPiece]: { ...prev[currentPiece], ...patch } }));
   }, [studioOnly, currentPiece]);
   const focusView = (next: StageView) => {
-    if (next === "lining") setTarget("jacket");
+    if (next === "lining") {
+      setTarget("jacket");
+      // The lining on show is the one ordered, so opening the view picks the first.
+      setChoices(({ jacket, ...rest }) => ({
+        ...rest, jacket: { ...jacket, details: { ...jacket.details, lining: getLining(jacket.details.lining).id } },
+      }));
+    }
     else if (next !== "design" && next !== "ensemble" && next !== "ghost") setTarget(next);
     if (next === "ghost") setActiveStep(3);
     else if (activeStep === 3) setActiveStep(1);

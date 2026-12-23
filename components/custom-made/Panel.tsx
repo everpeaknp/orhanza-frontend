@@ -29,11 +29,10 @@ import {
   type PieceFabrics,
   type Pieces,
 } from "@/lib/custom-made";
+import { getLining, LINING_CATEGORIES, LININGS } from "@/lib/linings";
 import { FabricGrid } from "./FabricGrid";
 import { GarmentIcon } from "./GarmentIcons";
 import { GarmentThumbnail } from "./GarmentThumbnail";
-import { LiningPicker } from "./LiningPicker";
-import { getLining } from "@/lib/linings";
 import type { StageView } from "./Stage";
 
 /** Piece order matching Stage icon selector: Jacket -> Waistcoat -> Trousers */
@@ -153,6 +152,8 @@ function ButtonColours({ value, onChange }: {
   );
 }
 
+const LINING_SWATCHES = LININGS.map((l) => ({ slug: l.id, name: l.name, hex: l.hex, image: l.image, thumb: l.image, note: l.category }));
+
 export function Panel(props: {
   activeStep: 1 | 2 | 3 | 4;
   setActiveStep: (step: 1 | 2 | 3 | 4) => void;
@@ -230,6 +231,7 @@ export function Panel(props: {
       panel.scrollIntoView({ block: "start" });
     }
   }, [activeStep]);
+  const [liningCategory, setLiningCategory] = useState<string | null>(null);
   const [finishError, setFinishError] = useState(false);
 
   const standaloneDesigns = [SUIT_STUDIO_SAMPLE, ...savedDesigns.filter((d) => d.standalone)];
@@ -349,7 +351,45 @@ export function Panel(props: {
           </nav>
 
           {view === "lining" && (
-            <LiningPicker value={details.lining} onChange={(lining) => onChangeDetails({ lining })} />
+            <section aria-labelledby="cm-lining-h" className="cm-fade">
+              <h2 id="cm-lining-h" className={label}>Lining ({LININGS.length})</h2>
+              <p className="mt-1.5 truncate text-[20px] font-light leading-tight tracking-[-0.02em] md:text-[22px]" aria-live="polite">
+                {getLining(details.lining).name}
+              </p>
+              <p className="mt-1 text-[13px] text-slate">{getLining(details.lining).category} · inside your {currentFabric.name} jacket</p>
+              <div className="mt-3 flex flex-wrap gap-x-3.5 gap-y-1.5" role="group" aria-label="Lining category">
+                {[null, ...LINING_CATEGORIES].map((c) => (
+                  <button
+                    key={c ?? "all"}
+                    type="button"
+                    aria-pressed={liningCategory === c}
+                    onClick={() => setLiningCategory(c)}
+                    className={`cursor-pointer border-b pb-0.5 text-[11px] transition-colors duration-300 max-md:min-h-10 max-md:text-xs ${
+                      liningCategory === c ? "border-ink text-ink" : "border-transparent text-slate hover:text-ink"
+                    }`}
+                  >
+                    {c ?? "All"}
+                  </button>
+                ))}
+              </div>
+              <div key={liningCategory} className="cm-fade mt-4">
+                <FabricGrid
+                  label="Linings"
+                  fabrics={LINING_SWATCHES.filter((l) => !liningCategory || l.note === liningCategory)}
+                  selected={getLining(details.lining).id}
+                  onSelect={(lining) => onChangeDetails({ lining })}
+                />
+              </div>
+              <div className="mt-5 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => onFocusPiece("jacket")}
+                  className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+                >
+                  See jacket closed →
+                </button>
+              </div>
+            </section>
           )}
 
           {view !== "lining" && (activeStep === 1 || activeStep === 4) && (
@@ -783,10 +823,10 @@ export function Panel(props: {
             {currentPiece === "jacket" && view !== "design" && (
               <button type="button" onClick={() => onFocusPiece("lining")}
                 className="mt-3.5 flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 border border-ink/18 p-2 text-left hover:border-ink">
-                <span aria-hidden className="size-10 shrink-0 bg-[length:40px_40px]" style={{ backgroundImage: `url("${getLining(details.lining).thumb}")` }} />
+                <span aria-hidden className="size-10 shrink-0 bg-[length:40px_40px]" style={{ backgroundImage: `url("${getLining(details.lining).image}")` }} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12px] font-medium text-ink">Jacket lining</span>
-                  <span className="block truncate text-[11px] text-slate">{getLining(details.lining).name}</span>
+                  <span className="block truncate text-[11px] text-slate">{details.lining ? getLining(details.lining).name : "Choose a design"}</span>
                 </span>
                 <span aria-hidden>→</span>
               </button>
