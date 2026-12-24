@@ -73,7 +73,9 @@ async function prepareLayer(input: LayerInput) {
   const { template, fabric, choice, pieces, closeUp, back } = input;
   const original = input.original && !back; // there is no photograph of the back
   const [front, texture] = await Promise.all([prepareGarment(template), prepareTexture(fabric.image)]);
-  const rear = back ? prepareBack(front, template) : null;
+  // The backs of the other garments borrow their drape from a photographed shirt.
+  const drape = back && template.piece !== "shirt" ? await prepareGarment(getGarment("shirt", "spread-collar", [])).catch(() => null) : null;
+  const rear = back ? prepareBack(front, template, drape) : null;
   const prep = rear?.prep ?? front;
   const key = template.piece;
   // Uploaded photos are masked pixel for pixel, so they keep their own size.
@@ -139,12 +141,14 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, trouserTop: numb
   if ((key === "waistcoat" || key === "shirt") && pieces.jacket) {
     ctx.clip(new Path2D("M153 0 H247 V35 L254 55 V300 H146 V55 L153 35Z"));
   } else if (key === "shirt" && pieces.trousers) {
-    const halfWidth = fitted ? 100 : 111;
-    const tail = fitted ? 122 : 136; // the shirt tail flares below the waist, inside the cuffs
-    ctx.clip(new Path2D(`M0 0 H400 V490 H${200 + tail} V400 H${200 + halfWidth} V${trouserTop + 9} H${200 - halfWidth} V400 H${200 - tail} V490 H0Z`));
+    const halfWidth = fitted ? 90 : 111;
+    const tail = fitted ? 109 : 120; // in the gap between the flared shirt tail and the cuffs
+    ctx.clip(new Path2D(`M0 0 H400 V490 H${200 + tail} V400 L${200 + halfWidth} ${trouserTop + 9} H${200 - halfWidth} L${200 - tail} 400 V490 H0Z`));
   } else if (key === "trousers" && pieces.jacket) {
-    // Keep the waist tabs under the jacket instead of showing in the gap beside the sleeve.
-    ctx.clip(new Path2D("M0 400 H400 V1000 H0Z M115 0 H285 V400 H115Z"));
+    // Keep the waist tabs and hips under the jacket until its hem, instead of showing in the gap beside the sleeve.
+    const coat = (fitted ? womensPlacement : placement).jacket;
+    const hem = coat.top + coat.height - 8;
+    ctx.clip(new Path2D(`M0 ${hem} H400 V1000 H0Z M115 0 H285 V${hem} H115Z`));
   }
   ctx.shadowColor = "rgba(0,0,0,0.22)";
   ctx.shadowOffsetY = 4;

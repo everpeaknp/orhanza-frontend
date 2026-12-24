@@ -130,7 +130,7 @@ export function paintRegionAlpha(
   ctx.globalCompositeOperation = "source-over";
 }
 
-function boxBlur(src: Float32Array, w: number, h: number, radius: number): Float32Array {
+export function boxBlur(src: Float32Array, w: number, h: number, radius: number): Float32Array {
   const tmp = new Float32Array(w * h);
   const out = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
@@ -833,6 +833,15 @@ export function paintTie(
   }
 }
 
+/** Average brightness of a cloth, 0 to 255, from the smallest version of its swatch. */
+function clothBrightness(tex: MipTexture | null, fallback: number) {
+  if (!tex) return fallback;
+  const { data } = tex.levels[tex.levels.length - 1];
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 3) sum += 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+  return sum / (data.length / 3);
+}
+
 export function renderScaledComposite(
   prep: PreparedGarment,
   template: GarmentTemplate,
@@ -866,6 +875,10 @@ export function renderScaledComposite(
   const baseRgb = hexRgb(fabric.hex);
   const clothLum = 0.2126 * baseRgb[0] + 0.7152 * baseRgb[1] + 0.0722 * baseRgb[2];
   const sheenScale = Math.max(0.22, 1 - clothLum / 290);
+  // The trousers were photographed in dark cloth, whose deep shadows and shine look like satin on a pale one. Pale cloths get
+  // a gentler version of the same light; anything darker than a mid grey is left exactly as photographed.
+  const pale = template.piece === "trousers" ? smoothstep(110, 165, clothBrightness(tex, clothLum)) : 0;
+  const contrast = 1 - 0.58 * pale;
 
   const repeatVal = Math.max(4, details.repeatValue || fabric.repeat || 28);
   const repeatScale = repeatVal / 28;
@@ -965,6 +978,10 @@ export function renderScaledComposite(
         let cb = baseRgb[2];
         let mult = shade;
         let finalSheen = sheen;
+        if (pale > 0) {
+          mult = (0.92 + 0.08 * pale) * Math.pow(Math.max(0.02, shade) / 0.92, contrast); // lifted a little to match the coat
+          finalSheen *= 1 - pale;
+        }
 
         // Authentic deep jet-black silk satin facing with smooth roll luster
         const satForm = Math.max(0.18, Math.min(1.42, Math.pow(Math.max(0.05, shade), 1.15)));
