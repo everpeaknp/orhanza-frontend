@@ -3,6 +3,7 @@ import { Jost } from "next/font/google";
 import "./globals.css";
 import { Footer } from "@/components/sections/Footer";
 import { Shell } from "@/components/Shell";
+import { Splash } from "@/components/Splash";
 import { site } from "@/lib/site";
 
 // One typeface for the whole site: Jost — a quiet, geometric, minimal sans (the fashion-house look). Headlines are the same face, just light.
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={jost.variable}>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+        <Splash />
         <Shell>
           <main className="relative z-10 bg-white">{children}</main>
           <Footer />

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { useShortlist } from "@/components/ShortlistProvider";
+import { SizeFinder } from "@/components/shop/SizeFinder";
+import { SIZES } from "@/lib/size";
 
 const fits = ["Slim", "Regular", "Classic"];
 
@@ -11,8 +13,7 @@ export function ProductActions({ itemKey, gender }: { itemKey: string; gender: "
   const { has, toggle, show, productPreferences, setProductPreference } = useShortlist();
   const preference = productPreferences[itemKey] ?? "Regular";
   const [fit, sizeLabel] = preference.split(" · ");
-  const selectedSize = sizeLabel?.replace(/^EU /, "");
-  const sizes = gender === "men" ? [44, 46, 48, 50, 52, 54, 56, 58, 60] : [34, 36, 38, 40, 42, 44, 46];
+  const selectedSize = sizeLabel?.match(/^Size (\d+)$/)?.[1];
   const saved = has(itemKey);
   // phones: once the inline buttons have scrolled away, keep the two actions in a bar pinned to the bottom
   const actions = useRef<HTMLDivElement>(null);
@@ -42,18 +43,20 @@ export function ProductActions({ itemKey, gender }: { itemKey: string; gender: "
       </div>
 
       <fieldset>
-        <legend className="eyebrow text-slate">Preferred size (EU)</legend>
-        {sizeLabel && !sizeLabel.startsWith("EU ") && <p className="mt-2 text-sm">Shortlist size · {sizeLabel}</p>}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {sizes.map(size => (
-            <button key={size} type="button" aria-label={`EU size ${size}`} aria-pressed={selectedSize === String(size)} onClick={() => setProductPreference(itemKey, `${fit} · EU ${size}`)} className={`min-h-11 min-w-11 border px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal ${selectedSize === String(size) ? "border-charcoal bg-charcoal text-ivory" : "border-charcoal/20 hover:border-charcoal"}`}>
+        <legend className="eyebrow text-slate">Preferred size</legend>
+        {sizeLabel && !selectedSize && <p className="mt-2 text-sm">Shortlist size · {sizeLabel}</p>}
+        <div className="mt-3 grid grid-cols-6 gap-2 sm:grid-cols-8">
+          {SIZES.map(size => (
+            <button key={size} type="button" aria-label={`Size ${size}`} aria-pressed={selectedSize === String(size)} onClick={() => setProductPreference(itemKey, `${fit} · Size ${size}`)} className={`min-h-11 border py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal ${selectedSize === String(size) ? "border-charcoal bg-charcoal text-ivory" : "border-charcoal/20 hover:border-charcoal"}`}>
               {size}
             </button>
           ))}
-          <button type="button" aria-pressed={!selectedSize} onClick={() => setProductPreference(itemKey, fit)} className={`min-h-11 border px-3 py-2 text-sm ${!selectedSize ? "border-charcoal bg-charcoal text-ivory" : "border-charcoal/20"}`}>Not sure</button>
+          <button type="button" aria-pressed={!selectedSize} onClick={() => setProductPreference(itemKey, fit)} className={`col-span-2 min-h-11 border px-3 py-2 text-sm ${!selectedSize ? "border-charcoal bg-charcoal text-ivory" : "border-charcoal/20"}`}>Not sure</button>
         </div>
         <p className="mt-2 text-xs text-slate">Starting size only. Your tailor will confirm your measurements.</p>
       </fieldset>
+
+      <SizeFinder gender={gender} onSize={(size) => setProductPreference(itemKey, `${fit} · Size ${size}`)} />
 
       <div ref={actions} className="grid gap-3 sm:grid-cols-2">
         <button onClick={() => { toggle(itemKey); if (!saved) show(); }} className="btn min-h-12 bg-charcoal !px-4 text-center leading-relaxed text-ivory hover:bg-black">

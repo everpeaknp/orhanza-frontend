@@ -190,3 +190,14 @@ body { font-weight: 400; }
 
 /* …except the cursor, which is the one deliberate circle on the site. */
 .cursor-circle { border-radius: 9999px !important; }
+
+/* ── Logo loading screen (components/Splash.tsx) ── */
+.splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #000; animation: splash-out .6s ease 2.4s forwards; }
+.splash-logo { position: relative; width: min(100vw, 100vh, 42rem); animation: splash-zoom 3s cubic-bezier(.22, 1, .36, 1) both; }
+/* the logo art is square: fade its edges into the black so no box shows on wide or tall screens */
+.splash img { width: 100%; height: auto; mask-image: radial-gradient(closest-side, #000 65%, transparent); animation: splash-wipe 1.4s cubic-bezier(.65, 0, .35, 1) .2s both; }
+.splash-line { position: absolute; left: 18%; right: 19%; top: 60%; height: 2px; background: linear-gradient(90deg, transparent, var(--color-gold), transparent); animation: splash-draw 1.4s cubic-bezier(.65, 0, .35, 1) .9s both; }
+@keyframes splash-zoom { from { transform: scale(.94); } }
+@keyframes splash-wipe { from { clip-path: inset(0 82% 0 18%); opacity: 0; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+@keyframes splash-draw { from { transform: scaleX(0); } }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
