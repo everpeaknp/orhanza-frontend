@@ -86,6 +86,9 @@ const mirrorRepeat = (t: number, inset: number) =>
   Math.max(inset, Math.min(1 - inset, 1 - Math.abs(2 * fract(t / 2) - 1)));
 const noise = (x: number, y: number) => fract(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453);
 
+/** Keeps highlights inside the range without changing their hue: returns the factor for all three channels. */
+const highlightRoom = (peak: number) => (peak <= 205 ? 1 : (205 + 46 * (1 - Math.exp(-(peak - 205) / 60))) / peak);
+
 const softByte = (v: number) => {
   if (v <= 0) return 0;
   if (v <= 228) return v;
@@ -383,7 +386,13 @@ export function prepareGarment(template: GarmentTemplate): Promise<PreparedGarme
         }
       }
 
-      const smoothFold = boxBlur(interiorNorm, w, h, Math.max(5, Math.round(w * 0.01)));
+      // Folds push the pattern sideways a little. Only cloth counts towards the blur, so outlines don't bend the stripes.
+      const foldR = Math.max(6, Math.round(w * 0.016));
+      const spreadFold = (map: Float32Array) => boxBlur(boxBlur(map, w, h, foldR), w, h, foldR);
+      const inCloth = Float32Array.from(clothAlpha, (a) => (a > 180 ? 1 : 0));
+      const foldWeight = spreadFold(inCloth);
+      const smoothFold = spreadFold(interiorNorm.map((v, i) => v * inCloth[i]));
+      for (let i = 0; i < n; i++) smoothFold[i] = foldWeight[i] > 0.01 ? smoothFold[i] / foldWeight[i] : 1;
       const foldShiftX = new Float32Array(n);
       for (let y = 1; y < h - 1; y++) {
         const row = y * w;
@@ -391,7 +400,7 @@ export function prepareGarment(template: GarmentTemplate): Promise<PreparedGarme
           const i = row + x;
           if (clothAlpha[i] < 180) continue;
           const gx = (smoothFold[i + 1] - smoothFold[i - 1]) * 0.5;
-          foldShiftX[i] = Math.max(-0.045, Math.min(0.045, gx * 0.35));
+          foldShiftX[i] = Math.max(-0.014, Math.min(0.014, gx * 0.35));
         }
       }
 
@@ -633,10 +642,13 @@ function sampleTrilinear(
   tmpA[2] = tmpA[2] * (1 - frac) + tmpB[2] * frac;
 }
 
-function proceduralFactor(kind: Fabric["kind"], uNorm: number, vNorm: number, x: number, y: number): number {
-  let pattern = 0.97 + noise(x, y) * 0.06;
-  if (kind === "stripe" && fract(uNorm) < 0.05) pattern = 1.5;
-  if (kind === "check" && (fract(uNorm) < 0.035 || fract(vNorm) < 0.035)) pattern = 1.35;
+/** Weave and pattern of a drawn cloth: a fine twill with uneven yarns, and lines with soft, unbroken edges. `tile` is in pixels. */
+function proceduralFactor(kind: Fabric["kind"], uNorm: number, vNorm: number, x: number, y: number, tile: number): number {
+  const rib = Math.sin((x + y) * 1.85);
+  const pattern = 1 + rib * 0.03 + (noise(x, y) - 0.5) * 0.05 + (noise(x, 7) - 0.5) * 0.025 + (noise(3, y) - 0.5) * 0.025;
+  const line = (at: number) => Math.max(0, Math.min(1, tile * 0.02 + 0.55 - Math.abs(fract(at + 0.5) - 0.5) * tile));
+  if (kind === "stripe") return pattern + line(uNorm) * (0.42 + 0.08 * rib);
+  if (kind === "check") return pattern + Math.max(line(uNorm), line(vNorm)) * (0.28 + 0.06 * rib);
   return pattern;
 }
 
@@ -877,8 +889,11 @@ export function renderScaledComposite(
   const sheenScale = Math.max(0.22, 1 - clothLum / 290);
   // The trousers were photographed in dark cloth, whose deep shadows and shine look like satin on a pale one. Pale cloths get
   // a gentler version of the same light; anything darker than a mid grey is left exactly as photographed.
-  const pale = template.piece === "trousers" ? smoothstep(110, 165, clothBrightness(tex, clothLum)) : 0;
+  const brightness = clothBrightness(tex, clothLum);
+  const pale = template.piece === "trousers" ? smoothstep(110, 165, brightness) : 0;
   const contrast = 1 - 0.58 * pale;
+  // Judged on the cloth as a whole, so its light and dark yarns keep their contrast in the highlights.
+  const brightRatio = smoothstep(130, 230, brightness);
 
   const repeatVal = Math.max(4, details.repeatValue || fabric.repeat || 28);
   const repeatScale = repeatVal / 28;
@@ -1033,7 +1048,7 @@ export function renderScaledComposite(
           const wobble = Math.sin(y * 0.017) * (1.3 / tileW);
           const uBody = (x * baseCos - y * baseSin) / tileW + fShift + wobble;
           const vBody = (x * baseSin + y * baseCos) / tileH;
-          const patBody = proceduralFactor(fabric.kind, uBody, vBody, x, y);
+          const patBody = proceduralFactor(fabric.kind, uBody, vBody, x, y, tileW);
           cr = baseRgb[0] * patBody;
           cg = baseRgb[1] * patBody;
           cb = baseRgb[2] * patBody;
@@ -1052,7 +1067,7 @@ export function renderScaledComposite(
               const sn = Math.sin(rad);
               const lu = (x * cs - y * sn) / tileW + fShift + wobble;
               const lv = (x * sn + y * cs) / tileH;
-              const patLap = proceduralFactor(fabric.kind, lu, lv, x, y);
+              const patLap = proceduralFactor(fabric.kind, lu, lv, x, y, tileW);
               cr = cr * (1 - lapCov) + baseRgb[0] * patLap * lapCov;
               cg = cg * (1 - lapCov) + baseRgb[1] * patLap * lapCov;
               cb = cb * (1 - lapCov) + baseRgb[2] * patLap * lapCov;
@@ -1061,16 +1076,15 @@ export function renderScaledComposite(
         }
 
         // Prevent highlight blowout on bright/ivory/pastel fabrics while preserving weave & fold depth
-        const texLum = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
-        const brightRatio = smoothstep(130, 230, texLum);
         if (mult > 1) {
           mult = 1 + (mult - 1) * (1 - 0.88 * brightRatio);
         }
         finalSheen *= 1 - brightRatio;
 
-        curR = curR * (1 - effectiveCloth) + softByte(cr * mult + finalSheen) * effectiveCloth;
-        curG = curG * (1 - effectiveCloth) + softByte(cg * mult + finalSheen) * effectiveCloth;
-        curB = curB * (1 - effectiveCloth) + softByte(cb * mult + finalSheen) * effectiveCloth;
+        const room = whiteShirt ? 1 : highlightRoom(Math.max(cr, cg, cb) * mult + finalSheen);
+        curR = curR * (1 - effectiveCloth) + softByte((cr * mult + finalSheen) * room) * effectiveCloth;
+        curG = curG * (1 - effectiveCloth) + softByte((cg * mult + finalSheen) * room) * effectiveCloth;
+        curB = curB * (1 - effectiveCloth) + softByte((cb * mult + finalSheen) * room) * effectiveCloth;
       }
 
       if (btnCov > 0.005 && btnRgb) {
