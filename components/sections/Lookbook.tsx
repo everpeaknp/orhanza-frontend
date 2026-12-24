@@ -146,7 +146,7 @@ function Ghost({ look, i, g, cfg, ease }: { look: Look; i: number; g: MotionValu
     <motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}
       className="pointer-events-none absolute left-1/2 z-0 select-none whitespace-nowrap will-change-transform"
-      style={{ top: `${cfg.ghostY}vh`, fontFamily: SITE_FONT, fontSize: `${cfg.ghostCap / 0.72}vh`, fontWeight: 700, letterSpacing: "-0.05em", lineHeight: 1, color: `rgba(0,0,0,${cfg.ghostOpacity})`, translateY: "-50%", x: xv }}
+      style={{ top: `${cfg.ghostY}vh`, fontFamily: SITE_FONT, fontSize: `${cfg.ghostCap / 0.72}vh`, fontWeight: 400, letterSpacing: "-0.02em", lineHeight: 1, color: `rgba(0,0,0,${cfg.ghostOpacity})`, translateY: "-50%", x: xv }}
       aria-hidden
     >
       {look.ghost}
@@ -160,7 +160,7 @@ function ReducedStage({ look, scene, cfg, mobile }: { look: Look; scene: "d" | "
   const small = { H: cfg.smallH, bottom: cfg.smallFloor, trim: look.trimProduct, src: look.product, filter: GREY };
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} className="absolute inset-0">
-      <div className="absolute inset-0 flex items-center justify-center text-center" aria-hidden style={{ fontFamily: SITE_FONT, fontSize: `${cfg.ghostCap / 0.72}vh`, fontWeight: 700, letterSpacing: "-0.05em", color: `rgba(0,0,0,${cfg.ghostOpacity})` }}>{look.ghost}</div>
+      <div className="absolute inset-0 flex items-center justify-center text-center" aria-hidden style={{ fontFamily: SITE_FONT, fontSize: `${cfg.ghostCap / 0.72}vh`, fontWeight: 400, letterSpacing: "-0.02em", color: `rgba(0,0,0,${cfg.ghostOpacity})` }}>{look.ghost}</div>
       {scene === "d" ? (
         <>
           <Layer {...small} x={sb} z={2} />

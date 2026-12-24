@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Bookmark, ShoppingBag, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useShortlist } from "./ShortlistProvider";
+import { Wordmark } from "./Wordmark";
 
 const primaryLinks = [
   { label: "Shop", href: "/shop" },
@@ -79,7 +80,7 @@ export function Navbar() {
           aria-label="ORHANZA home"
           className="grid min-h-11 place-items-center justify-self-center whitespace-nowrap text-sm font-bold tracking-[0.22em] md:text-base"
         >
-          ORHANZA
+          <Wordmark className="h-4 md:h-5" />
         </Link>
 
         <div className="flex items-center justify-self-end">

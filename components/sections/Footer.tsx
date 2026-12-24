@@ -8,6 +8,7 @@ import { motion, useScroll, useTransform } from "motion/react";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { site } from "@/lib/site";
+import { Wordmark } from "@/components/Wordmark";
 
 function useSubscribe() {
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
@@ -106,7 +107,7 @@ function Legal({ className = "" }: { className?: string }) {
 function MobileFooter() {
   return (
     <footer className="bg-white text-ink md:[@media(min-height:44rem)]:hidden">
-      <p aria-hidden className="overflow-hidden whitespace-nowrap pt-8 text-center text-[19vw] font-extrabold uppercase leading-[0.85] tracking-[-0.06em] text-[#0B0B0D]">ORHANZA</p>
+      <p aria-hidden className="px-[1.1rem] pt-8 text-center text-[#0B0B0D]"><Wordmark className="w-full" /></p>
 
       <div className="container-x mt-6 border-t border-ink/10 pt-6">
         <p className="text-[1.15rem] font-light leading-snug tracking-[-0.01em]">{site.tagline}</p>
@@ -155,8 +156,8 @@ function DesktopFooter() {
     <footer ref={ref} className="relative hidden h-[100svh] bg-white md:[@media(min-height:44rem)]:block" style={{ clipPath: "inset(0)" }}>
       <div className="fixed bottom-0 left-0 flex h-[100svh] w-full flex-col overflow-hidden bg-white text-ink">
         <div className="relative min-h-0 flex-1 overflow-hidden">
-          <motion.p aria-hidden style={{ scale, y, color }} className="absolute inset-x-0 bottom-0 origin-bottom whitespace-nowrap text-center text-[min(20vw,27svh)] font-extrabold uppercase leading-[0.8] tracking-[-0.06em]">
-            ORHANZA
+          <motion.p aria-hidden style={{ scale, y, color }} className="absolute inset-x-0 bottom-0 origin-bottom text-center leading-none">
+            <Wordmark className="w-[min(92vw,160svh)]" />
           </motion.p>
         </div>
 

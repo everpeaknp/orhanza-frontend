@@ -11,7 +11,7 @@
   --color-burgundy: #5B1F27;
   --color-card: #F5F5F5;
   --color-field: #EFEFEF;
-  --font-sans: var(--font-jost), "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-marcellus), Georgia, serif;
   --font-display: var(--font-sans);
   --font-serif: var(--font-sans);
   --radius-card: 16px;
@@ -20,7 +20,7 @@
 html { background: #fff; color: var(--color-ink); }
 /* never let a stray element widen the page on phones (clip, unlike hidden, keeps position:sticky working) */
 html, body { max-width: 100%; overflow-x: clip; }
-body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { font-family: var(--font-sans); font-synthesis-weight: none; --font-mono: var(--font-sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 ::selection { background: var(--color-gold); color: #fff; }
 
 /* ── Mobile / touch base ── */
@@ -170,8 +170,8 @@ main:has([data-custom-made]) { z-index: auto; }
    Every section uses .section-y for its vertical padding and .section-gap between heading and content. */
 .section-y { padding-block: clamp(3rem, 6.5vw, 6.5rem); }
 .section-gap { margin-top: clamp(2rem, 4vw, 3.75rem); }
-.t-h2 { font-family: var(--font-display); font-weight: 700; font-size: clamp(2.25rem, 4.4vw, 4.25rem); letter-spacing: -0.045em; line-height: 1.02; }
-.t-h3 { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.35rem, 2vw, 1.875rem); letter-spacing: -0.03em; line-height: 1.15; }
+.t-h2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(2.25rem, 4.4vw, 4.25rem); letter-spacing: -0.01em; line-height: 1.02; }
+.t-h3 { font-family: var(--font-display); font-weight: 400; font-size: clamp(1.35rem, 2vw, 1.875rem); letter-spacing: -0.01em; line-height: 1.15; }
 .t-lead { font-size: clamp(1rem, 1.25vw, 1.125rem); line-height: 1.65; color: var(--color-slate); max-width: 34rem; }
 @media (max-width: 767px) {
   .t-h2 { font-size: clamp(2rem, 8vw, 2.8rem); letter-spacing: -0.04em; }
@@ -185,7 +185,7 @@ main:has([data-custom-made]) { z-index: auto; }
 *, *::before, *::after { border-radius: 0 !important; }
 
 /* One minimal sans. Headlines are light and open (the old bold / tight-tracked styles are overridden here). */
-h1, h2, h3 { font-family: var(--font-sans); font-weight: 400 !important; letter-spacing: -0.01em !important; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400 !important; letter-spacing: -0.01em !important; }
 body { font-weight: 400; }
 
 /* …except the cursor, which is the one deliberate circle on the site. */

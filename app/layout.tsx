@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Jost } from "next/font/google";
+import { Marcellus } from "next/font/google";
 import "./globals.css";
 import { Footer } from "@/components/sections/Footer";
 import { Shell } from "@/components/Shell";
 import { Splash } from "@/components/Splash";
 import { site } from "@/lib/site";
 
-// One typeface for the whole site: Jost — a quiet, geometric, minimal sans (the fashion-house look). Headlines are the same face, just light.
-const jost = Jost({ subsets: ["latin"], weight: ["300", "400", "500", "600", "700"], variable: "--font-jost", display: "swap" });
+// One typeface for the whole site: Marcellus, flared like the logo lettering.
+const marcellus = Marcellus({ subsets: ["latin"], weight: "400", variable: "--font-marcellus", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
@@ -41,7 +41,7 @@ const jsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={jost.variable}>
+    <html lang="en" className={marcellus.variable}>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
         <Splash />
