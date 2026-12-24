@@ -97,7 +97,7 @@ function Newsletter({ className = "" }: { className?: string }) {
 function Legal({ className = "" }: { className?: string }) {
   return (
     <div className={`flex items-center gap-2 text-[11px] text-slate ${className}`}>
-      <svg viewBox="0 0 24 24" className="h-3 w-3 fill-gold" aria-hidden><rect x="5" y="5" width="14" height="14" /><rect x="5" y="5" width="14" height="14" transform="rotate(45 12 12)" /></svg>
+      <svg viewBox="0 0 24 24" className="h-3 w-3 fill-ink" aria-hidden><rect x="5" y="5" width="14" height="14" /><rect x="5" y="5" width="14" height="14" transform="rotate(45 12 12)" /></svg>
       © {new Date().getFullYear()} Orhanza. All rights reserved.
     </div>
   );

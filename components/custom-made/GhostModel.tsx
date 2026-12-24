@@ -6,6 +6,7 @@ import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/li
 import { getLining } from "@/lib/linings";
 import { openingFor } from "@/lib/open-jacket";
 import { getTie, tieCollar, tieMap } from "@/lib/ties";
+import { paintBack } from "./garment-back";
 import { paintLining, paintTie, prepareGarment, prepareTie, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
 
 // All placements share a 400 × 1000 mannequin, centred on the shirt placket.
@@ -65,10 +66,11 @@ type LayerInput = {
   original: boolean;
   pieces: Pieces;
   closeUp: boolean;
+  back: boolean;
 };
 
 async function prepareLayer(input: LayerInput) {
-  const { template, fabric, choice, original, pieces, closeUp } = input;
+  const { template, fabric, choice, original, pieces, closeUp, back } = input;
   const [prep, texture] = await Promise.all([prepareGarment(template), prepareTexture(fabric.image)]);
   const key = template.piece;
   // Uploaded photos are masked pixel for pixel, so they keep their own size.
@@ -109,6 +111,13 @@ async function prepareLayer(input: LayerInput) {
   photo.height = h;
   const pen = photo.getContext("2d")!;
   pen.putImageData(frame, 0, 0);
+  if (back) {
+    const box = { left, top, width: right - left + 1, height: bottom - top + 1 };
+    // same cloth scale as the front compositor
+    const tile = Math.max(14, template.repeat * ((choice.details.repeatValue || fabric.repeat || 28) / 28) * w);
+    const rear = await paintBack(photo, box, key, fabric, tile);
+    return { ...input, photo: rear, left: 0, top: 0, width: box.width, height: box.height };
+  }
   const cut = openings[template.silhouette?.sourceId ?? template.id];
   if (cut) {
     pen.scale(w / 400, h / 400);
@@ -148,6 +157,7 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, trouserTop: numb
 export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostModel(props, ref) {
   const { gender, pieces, choices, styles, savedDesigns, fabrics, original, zoom, currentPiece, onTarget, closeUp = false } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [back, setBack] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
   const rendered = useRef<Layer[]>([]);
   const pending = useRef<Promise<HTMLCanvasElement | null> | null>(null);
@@ -176,9 +186,9 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       const fabric = fabrics[template.piece];
       const cached = rendered.current.find((layer) =>
         layer.template === template && layer.fabric === fabric && layer.choice === choice &&
-        layer.gender === gender && layer.original === original && layer.pieces === pieces && layer.closeUp === closeUp
+        layer.gender === gender && layer.original === original && layer.pieces === pieces && layer.closeUp === closeUp && layer.back === back
       );
-      return cached ?? prepareLayer({ gender, template, fabric, choice, original, pieces, closeUp });
+      return cached ?? prepareLayer({ gender, template, fabric, choice, original, pieces, closeUp, back });
     });
     pending.current = Promise.all(next).then((loaded) => {
       if (cancelled) return null;
@@ -193,7 +203,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       return null;
     });
     return () => { cancelled = true; };
-  }, [templates, gender, pieces, choices, fabrics, original, start, height, trouserTop, closeUp, density]);
+  }, [templates, gender, pieces, choices, fabrics, original, start, height, trouserTop, closeUp, density, back]);
 
   useImperativeHandle(ref, () => ({
     async downloadPng(filename) {
@@ -232,6 +242,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
     trousers: { x: 262, y: 605, row: legsOnly ? 46 : 68 },
   };
   return (
+    <div className="relative h-full w-full">
     <div ref={viewport} data-ghost-model data-lenis-prevent={zoom || undefined} className="no-scrollbar h-full w-full overflow-auto" style={{ containerType: "size" }}>
       <div className="relative mx-auto flex min-h-full items-center justify-center"
         style={{ height: zoom ? "165%" : "100%", width: contentWidth }}>
@@ -239,7 +250,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
         <div className={error ? "invisible" : "relative"} style={{ width: figureWidth, aspectRatio: `400 / ${height}` }}>
           <canvas ref={canvas} width={400 * density} height={height * density} className="block h-full w-full"
             style={closeUp ? { maskImage: "linear-gradient(#000 86%, transparent)" } : undefined}
-            aria-label={`Ghost model wearing ${templates.map(t => t.name + " " + PIECE_TITLE[t.piece]).join(", ")}`} />
+            aria-label={`${back ? "Back" : "Front"} of ghost model wearing ${templates.map(t => t.name + " " + PIECE_TITLE[t.piece]).join(", ")}`} />
           {!closeUp && templates.map((template) => {
             const key = template.piece;
             const pin = pins[key];
@@ -250,7 +261,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
             const y = (pin.y - start) / height * 100;
             return (
               <div key={key} className="pointer-events-none absolute inset-0">
-                <svg aria-hidden className="absolute h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 100 100"
+                {!back && <><svg aria-hidden className="absolute h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 100 100"
                   style={{ [side === "left" ? "right" : "left"]: `${50 + offset}%`, width: `calc(${reach} - ${offset}% - ${labelWidth} + 1px)`, transform: side === "left" ? "scaleX(-1)" : undefined }}>
                   <path d={`M0 ${y} L64 ${pin.row} H100`} fill="none" stroke={active ? "#947035" : "#686868"} strokeWidth="1" vectorEffect="non-scaling-stroke" />
                 </svg>
@@ -258,7 +269,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
                   style={{ left: `${pin.x / 4}%`, top: `${y}%` }}>
                   <circle cx="7" cy="7" r="6" fill={active ? "#947035" : "#242424"} stroke="white" />
                   <circle cx="7" cy="7" r="2" fill="white" />
-                </svg>
+                </svg></>}
                 <button type="button" onClick={() => onTarget(key)} aria-pressed={active}
                   aria-label={`Edit ${PIECE_TITLE[key]}, ${template.name}, ${cloth.name}`}
                   title={`${template.name} · ${cloth.name}`}
@@ -276,6 +287,17 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
           })}
         </div>
       </div>
+    </div>
+    {!closeUp && (
+      <div role="group" aria-label="Ghost model side" className="absolute bottom-2 left-2 flex border border-ink/25 bg-white">
+        {([["Front", false], ["Back", true]] as const).map(([label, value]) => (
+          <button key={label} type="button" aria-pressed={back === value} onClick={() => setBack(value)}
+            className={`min-h-11 px-3 text-xs uppercase tracking-wider ${back === value ? "bg-ink text-white" : "text-ink"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+    )}
     </div>
   );
 });
