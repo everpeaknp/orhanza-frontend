@@ -6,7 +6,7 @@ import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/li
 import { getLining } from "@/lib/linings";
 import { openingFor } from "@/lib/open-jacket";
 import { getTie, tieCollar, tieMap } from "@/lib/ties";
-import { paintBack } from "./garment-back";
+import { prepareBack } from "./garment-back";
 import { paintLining, paintTie, prepareGarment, prepareTie, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
 
 // All placements share a 400 × 1000 mannequin, centred on the shirt placket.
@@ -70,19 +70,22 @@ type LayerInput = {
 };
 
 async function prepareLayer(input: LayerInput) {
-  const { template, fabric, choice, original, pieces, closeUp, back } = input;
-  const [prep, texture] = await Promise.all([prepareGarment(template), prepareTexture(fabric.image)]);
+  const { template, fabric, choice, pieces, closeUp, back } = input;
+  const original = input.original && !back; // there is no photograph of the back
+  const [front, texture] = await Promise.all([prepareGarment(template), prepareTexture(fabric.image)]);
+  const rear = back ? prepareBack(front, template) : null;
+  const prep = rear?.prep ?? front;
   const key = template.piece;
   // Uploaded photos are masked pixel for pixel, so they keep their own size.
   const scale = closeUp && (template.builtin || template.silhouette) ? 1.6 : 1;
   const w = Math.round(prep.w * scale);
   const h = Math.round(prep.h * scale);
   const frame = renderScaledComposite(prep, template, fabric, texture, choice.details, original, w, h, input.gender);
-  const lining = key === "jacket" && !original && choice.details.lining ? getLining(choice.details.lining) : null;
+  const lining = key === "jacket" && !original && !back && choice.details.lining ? getLining(choice.details.lining) : null;
   const opening = lining && openingFor(template);
   if (lining && opening) paintLining(frame, opening, false, (await prepareTexture(lining.image))!, lining, fabric);
 
-  const collar = key === "shirt" && !original ? tieCollar(template) : null;
+  const collar = key === "shirt" && !original && !back ? tieCollar(template) : null;
   const neckwear = collar && getTie(choice.details.tie);
   if (neckwear) {
     const [relief, silk] = await Promise.all([prepareTie(tieMap(neckwear.cut, collar)), prepareTexture(neckwear.tie.image)]);
@@ -111,14 +114,7 @@ async function prepareLayer(input: LayerInput) {
   photo.height = h;
   const pen = photo.getContext("2d")!;
   pen.putImageData(frame, 0, 0);
-  if (back) {
-    const box = { left, top, width: right - left + 1, height: bottom - top + 1 };
-    // same cloth scale as the front compositor
-    const tile = Math.max(14, template.repeat * ((choice.details.repeatValue || fabric.repeat || 28) / 28) * w);
-    const rear = await paintBack(photo, box, key, fabric, tile);
-    return { ...input, photo: rear, left: 0, top: 0, width: box.width, height: box.height };
-  }
-  const cut = openings[template.silhouette?.sourceId ?? template.id];
+  const cut = !back && openings[template.silhouette?.sourceId ?? template.id];
   if (cut) {
     pen.scale(w / 400, h / 400);
     pen.globalCompositeOperation = "destination-out";
@@ -126,7 +122,7 @@ async function prepareLayer(input: LayerInput) {
     if (pieces.trousers && cut.vent) pen.fill(new Path2D(cut.vent));
   }
 
-  return { ...input, photo, left, top, width: right - left + 1, height: bottom - top + 1 };
+  return { ...input, photo, left, top, width: right - left + 1, height: (bottom - top + 1) / (rear?.length ?? 1) };
 }
 
 type Layer = Awaited<ReturnType<typeof prepareLayer>>;
@@ -144,7 +140,11 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, trouserTop: numb
     ctx.clip(new Path2D("M153 0 H247 V35 L254 55 V300 H146 V55 L153 35Z"));
   } else if (key === "shirt" && pieces.trousers) {
     const halfWidth = fitted ? 100 : 111;
-    ctx.clip(new Path2D(`M0 0 H400 V490 H${200 + halfWidth} V${trouserTop + 9} H${200 - halfWidth} V490 H0Z`));
+    const tail = fitted ? 122 : 136; // the shirt tail flares below the waist, inside the cuffs
+    ctx.clip(new Path2D(`M0 0 H400 V490 H${200 + tail} V400 H${200 + halfWidth} V${trouserTop + 9} H${200 - halfWidth} V400 H${200 - tail} V490 H0Z`));
+  } else if (key === "trousers" && pieces.jacket) {
+    // Keep the waist tabs under the jacket instead of showing in the gap beside the sleeve.
+    ctx.clip(new Path2D("M0 400 H400 V1000 H0Z M115 0 H285 V400 H115Z"));
   }
   ctx.shadowColor = "rgba(0,0,0,0.22)";
   ctx.shadowOffsetY = 4;
@@ -289,10 +289,10 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       </div>
     </div>
     {!closeUp && (
-      <div role="group" aria-label="Ghost model side" className="absolute bottom-2 left-2 flex border border-ink/25 bg-white">
+      <div role="group" aria-label="Ghost model side" className="absolute bottom-2 left-2 z-10 flex flex-col gap-0.5 studio-wide:flex-row border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm studio-wide:left-6">
         {([["Front", false], ["Back", true]] as const).map(([label, value]) => (
           <button key={label} type="button" aria-pressed={back === value} onClick={() => setBack(value)}
-            className={`min-h-11 px-3 text-xs uppercase tracking-wider ${back === value ? "bg-ink text-white" : "text-ink"}`}>
+            className={`min-h-10 cursor-pointer px-3 text-xs font-semibold uppercase tracking-[0.14em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${back === value ? "bg-ink text-ivory" : "bg-white text-ink/80 hover:bg-ink/5 hover:text-ink"}`}>
             {label}
           </button>
         ))}

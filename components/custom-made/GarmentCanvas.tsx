@@ -471,6 +471,48 @@ export async function calibrateTemplateLuminance(
   return Math.max(30, Math.min(250, Math.round(samples[Math.floor(samples.length / 2)])));
 }
 
+/**
+ * Swatch photographs are lit slightly unevenly, which shows as bands where the tiles meet. Fit a gentle quadratic surface to
+ * the brightness and divide it out; it is far too smooth to touch a weave, stripe or check.
+ */
+function evenLight(data: Float32Array, w: number, h: number) {
+  const terms = (x: number, y: number) => [1, x, y, x * x, y * y, x * y];
+  const m = Array.from({ length: 6 }, () => new Float64Array(7));
+  let mean = 0, count = 0;
+  for (let y = 2; y < h; y += 4) {
+    for (let x = 2; x < w; x += 4) {
+      const i = (y * w + x) * 3;
+      const l = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2];
+      const t = terms((x / w) * 2 - 1, (y / h) * 2 - 1);
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) m[r][c] += t[r] * t[c];
+        m[r][6] += t[r] * l;
+      }
+      mean += l;
+      count++;
+    }
+  }
+  mean /= count;
+  for (let p = 0; p < 6; p++) {
+    for (let r = 0; r < 6; r++) {
+      if (r === p) continue;
+      const f = m[r][p] / m[p][p];
+      for (let c = p; c < 7; c++) m[r][c] -= f * m[p][c];
+    }
+  }
+  const k = m.map((row, r) => row[6] / row[r]);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const t = terms((x / w) * 2 - 1, (y / h) * 2 - 1);
+      let fit = 0;
+      for (let r = 0; r < 6; r++) fit += k[r] * t[r];
+      const gain = Math.max(0.7, Math.min(1.4, (mean + 2) / Math.max(1, fit + 2)));
+      const i = (y * w + x) * 3;
+      for (let c = 0; c < 3; c++) data[i + c] = Math.min(255, data[i + c] * gain);
+    }
+  }
+}
+
 export function prepareTexture(url: string): Promise<MipTexture | null> {
   if (!url) return Promise.resolve(null);
   let cached = textureCache.get(url);
@@ -496,6 +538,8 @@ export function prepareTexture(url: string): Promise<MipTexture | null> {
         d0[i * 3 + 1] = rgba[i * 4 + 1];
         d0[i * 3 + 2] = rgba[i * 4 + 2];
       }
+
+      evenLight(d0, w0, h0);
 
       const levels: MipLevel[] = [{ w: w0, h: h0, data: d0 }];
       let pw = w0;
