@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useShortlist } from "@/components/ShortlistProvider";
 import { genderLabel, type ShopProduct } from "@/lib/shop";
 
-export function ShopCard({ product, priority = false }: { product: ShopProduct; priority?: boolean }) {
+export function ShopCard({ product, priority = false, size }: { product: ShopProduct; priority?: boolean; /** the visitor's own size, to show on the card */ size?: number }) {
   const { has, toggle } = useShortlist();
   const saved = has(product.key);
   const href = `/shop/${product.slug}`;
@@ -27,6 +27,7 @@ export function ShopCard({ product, priority = false }: { product: ShopProduct; 
       <div className="mt-4">
         <Link href={href} className="block text-[15px] leading-snug hover:underline">{product.name}</Link>
         <p className="mt-1 text-[13px] text-[#666666]">{genderLabel(product.gender)} &middot; {product.type} &middot; {product.occasion}</p>
+        {size && <p className="mt-1 flex items-center gap-1.5 text-[13px]"><span aria-hidden className="size-1.5 rounded-full bg-gold" />Made in your size {size}</p>}
       </div>
     </article>
   );

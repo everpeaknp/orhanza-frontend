@@ -1,13 +1,15 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { SlidersHorizontal } from "lucide-react";
+import { Pencil, Ruler, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { genders, occasions, shopProducts, shopTypes, type Gender, type Occasion, type ShopType } from "@/lib/shop";
+import { useShortlist } from "@/components/ShortlistProvider";
 import { ShopCard } from "./ShopCard";
+import { SizeFinder } from "./SizeFinder";
 
-type Props = { initial?: { gender?: string; occasion?: string; type?: string } };
+type Props = { initial?: { gender?: string; occasion?: string; type?: string; size?: string } };
 
 const filterOption = (on: boolean) =>
   `min-h-11 border px-3 py-2 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:w-full lg:border-0 lg:border-l-2 lg:text-left ${on ? "border-ink bg-ink/[0.04] text-ink" : "border-ink/15 text-slate hover:border-ink/25 hover:bg-ink/[0.02] hover:text-ink lg:border-transparent"}`;
@@ -17,6 +19,12 @@ export function ShopBrowser({ initial }: Props) {
   const [occasion, setOccasion] = useState<Occasion | "all">(occasions.find((o) => o.toLowerCase() === initial?.occasion?.toLowerCase()) ?? "all");
   const [type, setType] = useState<ShopType | "all">(shopTypes.find((t) => t.toLowerCase() === initial?.type?.toLowerCase()) ?? "all");
 
+  // Every piece is made to order in every size, so "in my size" opens their collection and puts their size on each piece.
+  const { sizeProfile } = useShortlist();
+  const [sizeOn, setSizeOn] = useState(initial?.size === "mine");
+  const [finding, setFinding] = useState(false);
+  const inMySize = sizeOn && !!sizeProfile && gender === sizeProfile.gender;
+
   const list = useMemo(
     () => shopProducts.filter((p) => (gender === "all" || p.gender === gender) && (occasion === "all" || p.occasion === occasion) && (type === "all" || p.type === type)),
     [gender, occasion, type],
@@ -25,19 +33,26 @@ export function ShopBrowser({ initial }: Props) {
   const filterCount = [gender, occasion, type].filter(value => value !== "all").length;
   const resultCount = `${list.length} ${list.length === 1 ? "piece" : "pieces"}`;
 
-  const sync = (g: string, o: string, t: string) => {
+  const sync = (g: string, o: string, t: string, mine = inMySize && g === gender) => {
     const q = new URLSearchParams();
     if (g !== "all") q.set("gender", g);
     if (o !== "all") q.set("occasion", o.toLowerCase());
     if (t !== "all") q.set("type", t.toLowerCase());
+    if (mine) q.set("size", "mine");
     window.history.replaceState(null, "", q.size ? `/shop?${q}` : "/shop");
   };
   const pick = {
-    gender: (v: Gender | "all") => { setGender(v); sync(v, occasion, type); },
+    gender: (v: Gender | "all") => { setGender(v); setSizeOn(false); sync(v, occasion, type, false); },
     occasion: (v: Occasion | "all") => { setOccasion(v); sync(gender, v, type); },
     type: (v: ShopType | "all") => { setType(v); sync(gender, occasion, v); },
   };
-  const reset = () => { setGender("all"); setOccasion("all"); setType("all"); sync("all", "all", "all"); };
+  const reset = () => { setGender("all"); setOccasion("all"); setType("all"); setSizeOn(false); sync("all", "all", "all", false); };
+  const showMySize = (on: boolean, mine = sizeProfile?.gender) => {
+    const g = on && mine ? mine : gender;
+    setGender(g);
+    setSizeOn(on);
+    sync(g, occasion, type, on);
+  };
 
   return (
     <div className="grid gap-x-12 lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -48,6 +63,24 @@ export function ShopBrowser({ initial }: Props) {
           <SlidersHorizontal size={16} aria-hidden />
           Filters{filterCount > 0 && ` (${filterCount})`}
         </button>
+        {sizeProfile ? (
+          <div className="order-last flex w-full items-center justify-between gap-1 sm:order-none sm:ml-auto sm:w-auto">
+            <button type="button" role="switch" aria-checked={inMySize} onClick={() => showMySize(!inMySize)}
+              className="flex min-h-11 items-center gap-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ink">
+              In my size {sizeProfile.size}
+              <span aria-hidden className={`flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${inMySize ? "bg-ink" : "bg-ink/20"}`}>
+                <span className={`size-4 rounded-full bg-white transition-transform ${inMySize ? "translate-x-4" : ""}`} />
+              </span>
+            </button>
+            <button type="button" aria-haspopup="dialog" aria-label="Edit my size" onClick={() => setFinding(true)} className="grid size-11 place-items-center text-slate hover:text-ink">
+              <Pencil size={15} aria-hidden />
+            </button>
+          </div>
+        ) : (
+          <button type="button" aria-haspopup="dialog" onClick={() => setFinding(true)} className="order-last flex min-h-11 w-full items-center gap-2 text-sm sm:order-none sm:ml-auto sm:w-auto sm:px-2 underline-offset-4 hover:underline">
+            <Ruler size={16} aria-hidden /> Find my size
+          </button>
+        )}
         <Link href="/custom-made" className="btn btn-outline min-h-11 shrink-0 !px-3 !py-2.5 sm:!px-5 sm:!py-3">Custom made <span aria-hidden>→</span></Link>
       </div>
 
@@ -84,11 +117,15 @@ export function ShopBrowser({ initial }: Props) {
         <AnimatePresence initial={false} mode="popLayout">
           {list.map((p, i) => (
             <motion.div key={p.slug} layout initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
-              <ShopCard product={p} priority={i < 4} />
+              <ShopCard product={p} priority={i < 4} size={inMySize ? sizeProfile.size : undefined} />
             </motion.div>
           ))}
         </AnimatePresence>
       </motion.div>
+      {finding && (
+        <SizeFinder gender={gender === "all" ? sizeProfile?.gender ?? "men" : gender} anyGender onClose={() => setFinding(false)}
+          onSelect={(profile) => showMySize(true, profile.gender)} />
+      )}
       {list.length === 0 && (
         <p className="my-16 text-center text-slate lg:col-start-2">Nothing matches those filters. <button onClick={reset} className="font-medium text-charcoal underline underline-offset-4">Clear filters</button></p>
       )}

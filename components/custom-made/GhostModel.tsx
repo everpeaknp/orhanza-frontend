@@ -43,6 +43,13 @@ const openings: Record<string, { neck: string; vent?: string }> = {
   "double-breasted": { neck: "M132 0 L132 25 C112 52 152 148 185 184 C220 143 257 53 239 25 L239 0Z" },
 };
 
+// Shirt collars traced in the 1122 × 1402 shirt photos. They are worn over the coat and waistcoat.
+const collars: Record<string, string> = {
+  "spread-collar": "M395 0 L404 120 L401 135 L401 200 L397 245 L394 256 Q396 261 402 257 L450 228 L500 196 Q530 178 552 170 L562 172 L572 171 Q600 182 626 197 L700 238 L722 258 Q728 260 727 253 L723 235 L722 160 L719 130 L715 120 L735 0Z",
+  "button-down": "M395 0 L408 117 L410 133 L417 149 L450 196 L479 244 Q486 261 493 264 Q500 262 511 246 L527 214 L534 192 Q540 172 552 162 L563 168 L571 167 L582 187 L592 212 L604 237 L625 265 Q632 268 640 251 L665 209 L693 170 L707 149 L713 126 L712 114 L735 0Z",
+  "mandarin-collar": "M395 0 L421 80 L420 95 L423 106 L443 134 L463 150 L499 171 L539 182 L542 187 L590 180 L624 167 L660 148 L685 124 L697 103 L699 84 L735 0Z",
+};
+
 type Props = {
   gender: Gender;
   pieces: Pieces;
@@ -124,7 +131,20 @@ async function prepareLayer(input: LayerInput) {
     if (pieces.trousers && cut.vent) pen.fill(new Path2D(cut.vent));
   }
 
-  return { ...input, photo, left, top, width: right - left + 1, height: (bottom - top + 1) / (rear?.length ?? 1) };
+  // Uploaded shirts have no traced collar and stay under the coat.
+  const trace = key === "shirt" && !back && (pieces.jacket || pieces.waistcoat) && collars[template.silhouette?.sourceId ?? template.id];
+  let collarPhoto: HTMLCanvasElement | null = null;
+  if (trace) {
+    collarPhoto = document.createElement("canvas");
+    collarPhoto.width = w;
+    collarPhoto.height = h;
+    const cutter = collarPhoto.getContext("2d")!;
+    cutter.scale(w / 1122, h / 1402);
+    cutter.clip(new Path2D(trace));
+    cutter.drawImage(photo, 0, 0, 1122, 1402);
+  }
+
+  return { ...input, photo, collarPhoto, left, top, width: right - left + 1, height: (bottom - top + 1) / (rear?.length ?? 1) };
 }
 
 type Layer = Awaited<ReturnType<typeof prepareLayer>>;
@@ -155,6 +175,17 @@ function drawLayer(ctx: CanvasRenderingContext2D, layer: Layer, trouserTop: numb
   ctx.shadowBlur = 9;
   ctx.drawImage(photo, left, top, width, height,
     (400 - box.width) / 2, box.top, box.width, box.height);
+  ctx.restore();
+}
+
+function drawCollar(ctx: CanvasRenderingContext2D, { collarPhoto, gender, original, left, top, width, height }: Layer) {
+  if (!collarPhoto) return;
+  const box = (gender === "women" && !original ? womensPlacement : placement).shirt;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.3)";
+  ctx.shadowOffsetY = 2;
+  ctx.shadowBlur = 6;
+  ctx.drawImage(collarPhoto, left, top, width, height, (400 - box.width) / 2, box.top, box.width, box.height);
   ctx.restore();
 }
 
@@ -201,6 +232,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       ctx.setTransform(density, 0, 0, density, 0, -start * density);
       ctx.clearRect(0, start, 400, height);
       for (const layer of loaded) drawLayer(ctx, layer, trouserTop);
+      for (const layer of loaded) drawCollar(ctx, layer);
       return target;
     }).catch(() => {
       if (!cancelled) setError(true);

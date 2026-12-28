@@ -215,3 +215,8 @@ button[aria-pressed="true"].bg-charcoal { border-color: var(--color-gold); box-s
 /* the panel sits above the custom cursor, so give it the normal pointer back */
 html.has-cursor:not(:has([data-owner-studio])) .size-drawer, html.has-cursor:not(:has([data-owner-studio])) .size-drawer * { cursor: auto !important; }
 html.has-cursor:not(:has([data-owner-studio])) .size-drawer :is(button, input) { cursor: pointer !important; }
+.size-figure path { transition: d .3s cubic-bezier(.22, 1, .36, 1); }
+.size-range { appearance: none; height: 2.75rem; background: linear-gradient(var(--color-ink), var(--color-ink)) 0 50% / var(--fill) 2px no-repeat, linear-gradient(#d9d9d9, #d9d9d9) 0 50% / 100% 2px no-repeat; }
+.size-range::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border-radius: 50%; border: 5px solid var(--color-ink); background: var(--color-gold); }
+.size-range::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 5px solid var(--color-ink); background: var(--color-gold); }
+.size-range:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }

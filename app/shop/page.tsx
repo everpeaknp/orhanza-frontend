@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/shop" },
 };
 
-type Props = { searchParams: Promise<{ gender?: string; occasion?: string; type?: string }> };
+type Props = { searchParams: Promise<{ gender?: string; occasion?: string; type?: string; size?: string }> };
 
 export default async function ShopPage({ searchParams }: Props) {
   const initial = await searchParams;
