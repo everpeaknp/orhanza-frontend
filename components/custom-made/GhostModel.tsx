@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState }
 import type { Gender, PieceChoices, PieceFabrics, PieceKey, Pieces } from "@/lib/custom-made";
 import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/lib/garments";
 import { getLining } from "@/lib/linings";
-import { openingFor } from "@/lib/open-jacket";
+import { liningGaps, openingFor } from "@/lib/open-jacket";
 import { getTie, tieCollar, tieMap } from "@/lib/ties";
 import { prepareBack } from "./garment-back";
 import { paintLining, paintTie, prepareGarment, prepareTie, prepareTexture, renderScaledComposite, type GarmentCanvasHandle } from "./GarmentCanvas";
@@ -26,21 +26,11 @@ const womensPlacement = {
   jacket: { top: 24, width: 336, height: 450 },
 };
 
-// Neck openings traced on a 400 × 400 projection of each original photograph.
-// The coat's back lining and lower vent must reveal the garments beneath them.
-const openings: Record<string, { neck: string; vent?: string }> = {
-  havana: {
-    neck: "M141 0 L141 36 Q142 97 180 201 Q219 97 221 36 L221 0Z",
-    vent: "M180 252 Q179 319 157 351 L203 351 Q182 319 180 252Z",
-  },
-  milano: { neck: "M147 0 L147 38 Q146 71 181 157 Q220 68 218 38 L218 0Z" },
-  roma: {
-    neck: "M144 0 L144 26 Q145 91 186 180 Q228 91 230 26 L230 0Z",
-    vent: "M186 270 Q184 324 166 356 L208 356 Q191 324 186 270Z",
-  },
-  "peak-four": { neck: "M145 0 L145 35 C126 64 165 139 193 180 C222 136 258 64 241 35 L241 0Z" },
-  "notch-three": { neck: "M123 0 L123 26 C107 46 148 151 173 192 C201 148 242 46 224 26 L224 0Z" },
-  "double-breasted": { neck: "M132 0 L132 25 C112 52 152 148 185 184 C220 143 257 53 239 25 L239 0Z" },
+// Waistcoat neck openings traced on a 400 × 400 projection of each original photograph.
+const necklines: Record<string, string> = {
+  "peak-four": "M145 0 L145 35 C126 64 165 139 193 180 C222 136 258 64 241 35 L241 0Z",
+  "notch-three": "M123 0 L123 26 C107 46 148 151 173 192 C201 148 242 46 224 26 L224 0Z",
+  "double-breasted": "M132 0 L132 25 C112 52 152 148 185 184 C220 143 257 53 239 25 L239 0Z",
 };
 
 // Shirt collars traced in the 1122 × 1402 shirt photos. They are worn over the coat and waistcoat.
@@ -91,7 +81,7 @@ async function prepareLayer(input: LayerInput) {
   const h = Math.round(prep.h * scale);
   const frame = renderScaledComposite(prep, template, fabric, texture, choice.details, original, w, h, input.gender);
   const lining = key === "jacket" && !original && !back && choice.details.lining ? getLining(choice.details.lining) : null;
-  const opening = lining && openingFor(template);
+  const opening = key === "jacket" ? openingFor(template) : null;
   if (lining && opening) paintLining(frame, opening, false, (await prepareTexture(lining.image))!, lining, fabric);
 
   const collar = key === "shirt" && !original && !back ? tieCollar(template) : null;
@@ -123,12 +113,19 @@ async function prepareLayer(input: LayerInput) {
   photo.height = h;
   const pen = photo.getContext("2d")!;
   pen.putImageData(frame, 0, 0);
-  const cut = !back && openings[template.silhouette?.sourceId ?? template.id];
-  if (cut) {
-    pen.scale(w / 400, h / 400);
+  // Show the garments beneath instead of the inside of this one.
+  if (!back) {
     pen.globalCompositeOperation = "destination-out";
-    if (pieces.shirt || (key === "jacket" && pieces.waistcoat)) pen.fill(new Path2D(cut.neck));
-    if (pieces.trousers && cut.vent) pen.fill(new Path2D(cut.vent));
+    const neckline = necklines[template.silhouette?.sourceId ?? template.id];
+    if (opening) {
+      const gaps = liningGaps(opening);
+      pen.scale(w / opening.w, h / opening.h);
+      if (pieces.shirt || pieces.waistcoat) pen.fill(new Path2D(gaps.neck));
+      if (pieces.trousers && gaps.vent) pen.fill(new Path2D(gaps.vent));
+    } else if (neckline && pieces.shirt) {
+      pen.scale(w / 400, h / 400);
+      pen.fill(new Path2D(neckline));
+    }
   }
 
   // Uploaded shirts have no traced collar and stay under the coat.

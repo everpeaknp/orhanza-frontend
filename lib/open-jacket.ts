@@ -88,6 +88,30 @@ function read(trace: Trace, y: number) {
   return trace[trace.length - 1][1];
 }
 
+/**
+ * SVG paths, in pixels of the photo, for the parts of a closed jacket where its lining shows: the neck above the button and
+ * the gap below it. Cutting them out leaves only the fronts, for wearing over other garments.
+ */
+export function liningGaps(o: Opening): { neck: string; vent: string | null } {
+  const ys = o.left.map(([y]) => y);
+  const gap = (y: number) => read(o.right, y) - read(o.left, y);
+  const outline = (rows: number[], start: string, end = "") => {
+    // Go slightly past the traced edge to take the lining's dark rim too, narrowing to nothing where the fronts meet.
+    const pad = (y: number) => Math.min(3, Math.max(0, gap(y) - 2) / 6);
+    const down = rows.map((y) => `L${(read(o.left, y) - pad(y)).toFixed(1)} ${y}`);
+    const up = rows.map((y) => `L${(read(o.right, y) + pad(y)).toFixed(1)} ${y}`).reverse();
+    return `${start} ${[...down, end, ...up].join(" ")}Z`;
+  };
+  const point = (y: number) => `${(read(o.left, y) + gap(y) / 2).toFixed(1)} ${y}`;
+
+  const closed = ys.findIndex((y) => y > o.meet);
+  const parts = ys.findIndex((y) => y > o.meet && gap(y) > 4);
+  return {
+    neck: outline(ys.slice(0, closed), `M${o.right[0][1]} 0 L${o.left[0][1]} 0`, `L${point(ys[closed])}`),
+    vent: parts < 0 ? null : outline(ys.slice(parts - 1), `M${point(ys[parts - 1])}`),
+  };
+}
+
 /** All results are fractions of the photo, so they apply at any render size. */
 export function openGarment(o: Opening, open: boolean) {
   const collar = o.left[0][0];
