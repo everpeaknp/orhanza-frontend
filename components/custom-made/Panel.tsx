@@ -402,7 +402,7 @@ export function Panel(props: {
                 <button
                   type="button"
                   onClick={() => onFocusPiece("jacket")}
-                  className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+                  className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] max-md:min-h-11 font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
                 >
                   See jacket closed →
                 </button>
@@ -469,7 +469,7 @@ export function Panel(props: {
                 <button
                   type="button"
                   onClick={() => onFocusPiece("ghost")}
-                  className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+                  className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] max-md:min-h-11 font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
                 >
                   See full outfit →
                 </button>
@@ -627,7 +627,7 @@ export function Panel(props: {
                       patternAngle: DEFAULT_DETAILS.patternAngle,
                     })
                   }
-                  className="cursor-pointer text-[10px] uppercase tracking-[0.15em] text-ink underline"
+                  className="tap-44 cursor-pointer text-[10px] uppercase tracking-[0.15em] text-ink underline"
                 >
                   Reset pattern
                 </button>
@@ -637,7 +637,7 @@ export function Panel(props: {
               <button
                 type="button"
                 onClick={() => setActiveStep(2)}
-                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] max-md:min-h-11 font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
               >
                 Next: Pieces →
               </button>
@@ -655,7 +655,7 @@ export function Panel(props: {
               <button
                 type="button"
                 onClick={() => onFocusPiece("ensemble")}
-                className="inline-flex cursor-pointer items-center gap-1 text-[10px] uppercase tracking-[0.15em] text-slate underline-offset-4 hover:text-ink hover:underline"
+                className="tap-44 inline-flex cursor-pointer items-center gap-1 text-[10px] uppercase tracking-[0.15em] text-slate underline-offset-4 hover:text-ink hover:underline"
               >
                 <GarmentIcon piece="ensemble" gender={gender} size={16} />
                 <span>All</span>
@@ -785,14 +785,14 @@ export function Panel(props: {
               <button
                 type="button"
                 onClick={() => setActiveStep(1)}
-                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] max-md:min-h-11 font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
               >
                 ← Back
               </button>
               <button
                 type="button"
                 onClick={() => setActiveStep(3)}
-                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] max-md:min-h-11 font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
               >
                 Next: Outfit →
               </button>
@@ -822,12 +822,12 @@ export function Panel(props: {
                             aria-label={`${title} style`}
                             value={getGarment(piece, styles[piece], savedDesigns).id}
                             onChange={(e) => onSelectStyle(piece, e.target.value)}
-                            className="mt-1 block max-w-full cursor-pointer truncate bg-transparent text-xs"
+                            className="mt-1 block max-w-full cursor-pointer truncate bg-transparent text-xs max-md:mt-0 max-md:min-h-9"
                           >
                             {garmentsFor(piece, savedDesigns).map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                           </select>
                           <button type="button" onClick={() => { onTarget(piece); setActiveStep(1); }}
-                            className="mt-1 flex max-w-full cursor-pointer items-center gap-1.5 text-xs text-slate hover:underline">
+                            className="mt-1 flex max-w-full cursor-pointer items-center gap-1.5 text-xs text-slate hover:underline max-md:mt-0 max-md:min-h-9">
                             <span aria-hidden className="size-3 shrink-0 border border-ink/10 bg-cover" style={{ backgroundColor: cloth.hex, backgroundImage: `url("${cloth.thumb}")` }} />
                             <span className="truncate">{cloth.name}</span>
                           </button>
@@ -851,14 +851,14 @@ export function Panel(props: {
               <button
                 type="button"
                 onClick={() => setActiveStep(2)}
-                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] max-md:min-h-11 font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
               >
                 ← Back
               </button>
               <button
                 type="button"
                 onClick={() => setActiveStep(4)}
-                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
+                className="cursor-pointer border border-ink bg-ink px-4 py-2 text-[10px] max-md:min-h-11 font-semibold uppercase tracking-[0.18em] text-ivory transition-colors hover:bg-gold hover:border-gold hover:text-ink"
               >
                 Next: Details →
               </button>
@@ -970,7 +970,7 @@ export function Panel(props: {
               <button
                 type="button"
                 onClick={() => setActiveStep(3)}
-                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
+                className="cursor-pointer border border-ink/25 bg-white px-4 py-2 text-[10px] max-md:min-h-11 font-semibold uppercase tracking-[0.18em] text-ink transition-colors hover:border-ink"
               >
                 ← Back
               </button>

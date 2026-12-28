@@ -33,8 +33,13 @@ a, button, [role="button"], summary, label, select { touch-action: manipulation;
 @media (pointer: coarse), (width < 48rem) {
   input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"]), select, textarea { font-size: 1rem; }
 }
+/* The smallest labels are hard to read on a phone. The studio's tabs stay compact so that all of them fit. */
+@media (width < 48rem) {
+  .text-\[9px\], .text-\[9\.5px\], .text-\[10px\]:not([role="tab"]), .text-\[0\.68rem\] { font-size: 0.6875rem; }
+  input[type="range"] { min-height: 2.5rem; }
+}
 /* tap targets: small text buttons/links keep their look but get a 44px hit area on touch screens */
-@media (pointer: coarse) {
+@media (pointer: coarse), (width < 48rem) {
   .tap-44 { position: relative; }
   .tap-44::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
 }
@@ -103,7 +108,7 @@ html:has([data-owner-studio]) .cursor-circle { display: none; }
   .section-y { padding-block: clamp(2.5rem, 11vw, 3.25rem); }
   .section-gap { margin-top: clamp(1.5rem, 6vw, 2.25rem); }
   .container-x { padding-inline: 1.1rem; }
-  .label-micro { letter-spacing: 0.18em; }
+  .label-micro { font-size: 0.6875rem; letter-spacing: 0.16em; }
   .btn { min-height: 44px; padding: 0.9rem 1.15rem; font-size: 0.7rem; letter-spacing: 0.12em; line-height: 1.25; text-align: center; }
 }
 /* faint halftone grain over the hero photo */

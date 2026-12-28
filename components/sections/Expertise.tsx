@@ -59,7 +59,7 @@ export function Expertise() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h3 className="t-h3">Premium fabrics</h3>
-                <Link href="/collections" className="mt-6 inline-block text-sm font-semibold underline-offset-4 hover:underline">View Collections →</Link>
+                <Link href="/collections" className="tap-44 mt-6 inline-block text-sm font-semibold underline-offset-4 hover:underline">View Collections →</Link>
               </div>
               <div className="relative h-36 w-24 shrink-0 overflow-hidden bg-white">
                 <Image src="/lookbook/5.webp" alt="Made-to-measure suit by Orhanza" fill sizes="96px" className="object-cover object-top" />

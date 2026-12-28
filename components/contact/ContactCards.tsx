@@ -26,7 +26,7 @@ export function ContactCards() {
           <p className="label-micro text-gold">{c.title}</p>
           {c.lines.map((l) => <p key={l} className="mt-3 text-lg font-semibold leading-snug tracking-[-0.02em]">{l}</p>)}
           {c.action && (
-            <a href={c.action.href} target={c.action.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="group mt-5 inline-flex items-center gap-3 text-sm font-semibold">
+            <a href={c.action.href} target={c.action.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer" className="tap-44 group mt-5 inline-flex items-center gap-3 text-sm font-semibold">
               {c.action.label}
               <span className="block h-px w-8 bg-ink transition-all duration-500 group-hover:w-14" />
             </a>

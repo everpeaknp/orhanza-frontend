@@ -235,7 +235,7 @@ export function SelectedPieces() {
         </div>
 
         <div className="mt-5 text-center md:mt-9">
-          <Link href="/shop" className="inline-block border-b border-transparent pb-1 text-[11px] font-medium uppercase tracking-[0.15em] text-[#1A1A1A] transition-colors duration-300 hover:border-[#1A1A1A] md:text-xs">
+          <Link href="/shop" className="tap-44 inline-block border-b border-transparent pb-1 text-[11px] font-medium uppercase tracking-[0.15em] text-[#1A1A1A] transition-colors duration-300 hover:border-[#1A1A1A] md:text-xs">
             Discover more
           </Link>
         </div>

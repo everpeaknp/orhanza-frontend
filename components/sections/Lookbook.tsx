@@ -230,7 +230,8 @@ export function Lookbook({ initial = "men" }: { initial?: "men" | "women" }) {
   const [scene, setScene] = useState<"d" | "h">("d");
 
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 767px), (max-height: 520px)");
+    // Upright tablets are too narrow for the text to sit between the figures.
+    const mq = window.matchMedia("(max-width: 767px), (max-height: 520px), (max-width: 1023px) and (orientation: portrait)");
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
     const on = () => {
       setMobile(mq.matches);

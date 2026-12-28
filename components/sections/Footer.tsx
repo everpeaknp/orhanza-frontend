@@ -75,7 +75,7 @@ function VisitBlock({ className = "" }: { className?: string }) {
         {site.phone && <li><a href={`tel:${site.phone.replace(/\s/g, "")}`} className={item}>{site.phone}</a></li>}
         {site.whatsapp && <li><a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer" className={item}>WhatsApp</a></li>}
         {site.email && <li><a href={`mailto:${site.email}`} className={`${item} break-all`}>{site.email}</a></li>}
-        <li><a href={site.instagram} target="_blank" rel="noopener noreferrer" className={item}>{site.handle}</a></li>
+        <li><a href={site.instagram} target="_blank" rel="noopener noreferrer" className={`tap-44 ${item}`}>{site.handle}</a></li>
       </ul>
     </div>
   );

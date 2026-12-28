@@ -146,7 +146,7 @@ export function FitAdvisorDrawer({
           >
             <header className="flex items-center justify-between border-b border-ink/12 px-4 py-2 sm:px-6 sm:py-4">
               <span className="text-[10px] font-medium uppercase tracking-[0.22em] text-slate">Orhanza Fit Advisor</span>
-              <button type="button" onClick={onClose} aria-label="Close fit advisor" className="flex h-9 w-9 items-center justify-center text-slate transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-gold">
+              <button type="button" onClick={onClose} aria-label="Close fit advisor" className="tap-44 flex h-9 w-9 items-center justify-center text-slate transition-colors hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-gold">
                 <Icon name="close" />
               </button>
             </header>
@@ -191,14 +191,14 @@ export function FitAdvisorDrawer({
                           <div className="flex items-center justify-between">
                             <label htmlFor="fit-height" className="text-[10px] font-medium uppercase tracking-[0.18em] text-slate">Height</label>
                             <div className="flex border border-ink/15 text-[9px] font-medium">
-                              {(["CM", "FT/IN"] as const).map((unit) => <button key={unit} type="button" aria-pressed={heightUnit === unit} onClick={() => setHeightUnit(unit)} className={`px-2 py-1 ${heightUnit === unit ? "bg-ink text-ivory" : "bg-white text-slate"}`}>{unit}</button>)}
+                              {(["CM", "FT/IN"] as const).map((unit) => <button key={unit} type="button" aria-pressed={heightUnit === unit} onClick={() => setHeightUnit(unit)} className={`px-2 py-1 max-md:min-h-9 max-md:min-w-11 ${heightUnit === unit ? "bg-ink text-ivory" : "bg-white text-slate"}`}>{unit}</button>)}
                             </div>
                           </div>
                           <p className="mb-2 mt-1 text-2xl font-light tabular-nums">{heightUnit === "CM" ? `${heightCm} cm` : cmToFeetInches(heightCm)}</p>
                           <div className="flex items-center gap-2">
-                            <button type="button" aria-label="Decrease height" onClick={() => updateHeight(heightCm - 1)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-white"><Icon name="minus" /></button>
+                            <button type="button" aria-label="Decrease height" onClick={() => updateHeight(heightCm - 1)} className="tap-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-white"><Icon name="minus" /></button>
                             <input id="fit-height" type="range" min={150} max={205} value={heightCm} onChange={(event) => updateHeight(Number(event.target.value))} aria-valuetext={heightUnit === "CM" ? `${heightCm} centimetres` : cmToFeetInches(heightCm)} className="h-1.5 min-w-0 flex-1 accent-ink" />
-                            <button type="button" aria-label="Increase height" onClick={() => updateHeight(heightCm + 1)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-white"><Icon name="plus" /></button>
+                            <button type="button" aria-label="Increase height" onClick={() => updateHeight(heightCm + 1)} className="tap-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-white"><Icon name="plus" /></button>
                           </div>
                         </div>
 
@@ -206,14 +206,14 @@ export function FitAdvisorDrawer({
                           <div className="flex items-center justify-between">
                             <label htmlFor="fit-weight" className="text-[10px] font-medium uppercase tracking-[0.18em] text-slate">Weight</label>
                             <div className="flex border border-ink/15 text-[9px] font-medium">
-                              {(["KG", "LB"] as const).map((unit) => <button key={unit} type="button" aria-pressed={weightUnit === unit} onClick={() => setWeightUnit(unit)} className={`px-2 py-1 ${weightUnit === unit ? "bg-ink text-ivory" : "bg-white text-slate"}`}>{unit}</button>)}
+                              {(["KG", "LB"] as const).map((unit) => <button key={unit} type="button" aria-pressed={weightUnit === unit} onClick={() => setWeightUnit(unit)} className={`px-2 py-1 max-md:min-h-9 max-md:min-w-11 ${weightUnit === unit ? "bg-ink text-ivory" : "bg-white text-slate"}`}>{unit}</button>)}
                             </div>
                           </div>
                           <p className="mb-2 mt-1 text-2xl font-light tabular-nums">{weightUnit === "KG" ? `${weightKg} kg` : `${kgToLbs(weightKg)} lb`}</p>
                           <div className="flex items-center gap-2">
-                            <button type="button" aria-label="Decrease weight" onClick={() => updateWeight(weightKg - 1)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-white"><Icon name="minus" /></button>
+                            <button type="button" aria-label="Decrease weight" onClick={() => updateWeight(weightKg - 1)} className="tap-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-white"><Icon name="minus" /></button>
                             <input id="fit-weight" type="range" min={45} max={135} value={weightKg} onChange={(event) => updateWeight(Number(event.target.value))} aria-valuetext={weightUnit === "KG" ? `${weightKg} kilograms` : `${kgToLbs(weightKg)} pounds`} className="h-1.5 min-w-0 flex-1 accent-ink" />
-                            <button type="button" aria-label="Increase weight" onClick={() => updateWeight(weightKg + 1)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-white"><Icon name="plus" /></button>
+                            <button type="button" aria-label="Increase weight" onClick={() => updateWeight(weightKg + 1)} className="tap-44 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ink/20 bg-white"><Icon name="plus" /></button>
                           </div>
                         </div>
                       </div>

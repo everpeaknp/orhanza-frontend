@@ -29,10 +29,10 @@ export default function ProfilePage() {
             </div>
 
             <div className="mt-7 flex flex-wrap gap-6 text-sm font-medium">
-              <Link href="/contact" className="border-b border-ink pb-1 transition-opacity hover:opacity-60">
+              <Link href="/contact" className="tap-44 border-b border-ink pb-1 transition-opacity hover:opacity-60">
                 Book a consultation
               </Link>
-              <Link href="/shop" className="border-b border-ink/40 pb-1 transition-opacity hover:opacity-60">
+              <Link href="/shop" className="tap-44 border-b border-ink/40 pb-1 transition-opacity hover:opacity-60">
                 Explore the collection
               </Link>
             </div>

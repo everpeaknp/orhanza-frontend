@@ -361,7 +361,7 @@ export function Stage({
         ) : <div
           role="tablist"
           aria-label="Select garment view"
-          className="no-scrollbar pointer-events-auto flex w-full max-w-full items-center gap-0.5 overflow-x-auto border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm [&>button]:shrink-0 studio-compact:[&>button]:min-h-10 studio-compact:[&>button]:grow studio-compact:[&>button]:px-1 studio-compact:[&>button]:text-[clamp(11px,3.2vw,14px)] studio-compact:[&>button]:font-medium studio-compact:[&>button]:tracking-normal studio-compact:[&>button]:normal-case studio-wide:lg:w-auto studio-wide:lg:flex-wrap studio-wide:lg:overflow-visible"
+          className="no-scrollbar pointer-events-auto flex w-full max-w-full items-center gap-0.5 overflow-x-auto border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm [&>button]:shrink-0 studio-compact:[&>button]:min-h-10 studio-compact:[&>button]:grow studio-compact:[&>button]:px-1 studio-compact:[&>button]:text-[clamp(11px,3.2vw,14px)] studio-compact:[&>button]:font-medium studio-compact:[&>button]:tracking-normal studio-compact:[&>button]:normal-case max-[350px]:[&>button]:!px-0.5 studio-wide:max-lg:[&>button]:px-1 studio-wide:max-lg:[&>button]:tracking-normal studio-wide:lg:w-auto studio-wide:lg:flex-wrap studio-wide:lg:overflow-visible"
         >
           <button
             type="button"
@@ -418,7 +418,7 @@ export function Stage({
             onClick={() => onView("ghost")}
             className={pillClass(effectiveView === "ghost")}
           >
-            <span className="studio-wide:hidden">Model</span><span className="hidden studio-wide:inline">Ghost model</span>
+            <span className="studio-wide:lg:hidden">Model</span><span className="hidden studio-wide:lg:inline">Ghost model</span>
           </button>
         </div>}
 

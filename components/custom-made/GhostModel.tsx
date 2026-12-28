@@ -230,8 +230,10 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
   const [error, setError] = useState(false);
   const garmentMap = useRef<Uint8Array | null>(null);
   const lens = useRef<HTMLCanvasElement>(null);
+  const usingMouse = useRef(false);
   const [version, setVersion] = useState(0);
   const [hovered, setHovered] = useState<Spot | null>(null);
+  // Touch screens cannot hover, so a tap keeps the zoom open until the next tap elsewhere.
   const [pinned, setPinned] = useState<Spot | null>(null);
   const templates = useMemo(() => layers.filter((key) => pieces[key] && !(closeUp && key === "trousers"))
     .map((key) => getGarment(key, styles[key], savedDesigns)), [pieces, styles, savedDesigns, closeUp]);
@@ -294,13 +296,17 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
   }, [lensOpen, spot?.side, lensX, lensY, density, version]);
   useEffect(() => {
     if (!pinned) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setPinned(null);
-      setHovered(null);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPinned(null); };
+    const onTap = (e: globalThis.MouseEvent) => {
+      const tapped = e.target as Node;
+      if (tapped !== canvas.current && !lens.current?.parentElement?.contains(tapped)) setPinned(null);
     };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("click", onTap);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("click", onTap);
+    };
   }, [pinned]);
 
   const spotAt = (e: MouseEvent<HTMLCanvasElement>, last: Spot | null): Spot | null => {
@@ -363,15 +369,16 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
         {error && <p role="alert" className="absolute text-sm text-slate">Couldn’t load the outfit. Try another style.</p>}
         <div className={error ? "invisible" : "relative"} style={{ width: figureWidth, aspectRatio: `400 / ${height}` }}>
           <canvas ref={canvas} width={400 * density} height={height * density} className={`block h-full w-full ${closeUp ? "" : "cursor-zoom-in"}`}
+            onPointerDown={(e) => { usingMouse.current = e.pointerType === "mouse"; }}
             onPointerMove={closeUp ? undefined : (e) => {
               if (e.pointerType === "mouse") setHovered(spotAt(e, spot));
             }}
             onPointerLeave={() => setHovered(null)}
             onClick={closeUp ? undefined : (e) => {
               const at = spotAt(e, null);
-              setPinned(at && { ...at, side: hovered?.side ?? at.side });
+              if (usingMouse.current) setHovered(at);
+              else setPinned(at);
               if (at) onTarget(at.key);
-              else setHovered(null);
             }}
             style={closeUp ? { maskImage: "linear-gradient(#000 86%, transparent)" } : undefined}
             aria-label={`${back ? "Back" : "Front"} of ghost model wearing ${templates.map(t => t.name + " " + PIECE_TITLE[t.piece]).join(", ")}`} />
@@ -430,7 +437,7 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
           <span className="block truncate text-sm">{lensTemplate.name} · {fabrics[spot.key].name}</span>
         </figcaption>
         {pinned && (
-          <button type="button" aria-label="Close zoomed view" onClick={() => { setPinned(null); setHovered(null); }}
+          <button type="button" aria-label="Close zoomed view" onClick={() => setPinned(null)}
             className="absolute right-0 top-0 grid size-11 cursor-pointer place-items-center bg-white/90 text-ink hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold">
             <X size={18} aria-hidden />
           </button>
@@ -438,10 +445,10 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       </figure>
     )}
     {!closeUp && (
-      <div role="group" aria-label="Ghost model side" className="absolute bottom-2 left-2 z-10 flex flex-col gap-0.5 studio-wide:flex-row border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm studio-wide:left-6">
+      <div role="group" aria-label="Ghost model side" className="absolute bottom-0 left-2 z-10 flex flex-col gap-0.5 studio-wide:bottom-2 studio-wide:flex-row border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm studio-wide:left-6">
         {([["Front", false], ["Back", true]] as const).map(([label, value]) => (
-          <button key={label} type="button" aria-pressed={back === value} onClick={() => { setBack(value); setPinned(null); }}
-            className={`min-h-10 cursor-pointer px-3 text-xs font-semibold uppercase tracking-[0.14em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${back === value ? "bg-ink text-ivory" : "bg-white text-ink/80 hover:bg-ink/5 hover:text-ink"}`}>
+          <button key={label} type="button" aria-pressed={back === value} onClick={() => setBack(value)}
+            className={`min-h-9 cursor-pointer px-3 text-xs studio-wide:min-h-10 font-semibold uppercase tracking-[0.14em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${back === value ? "bg-ink text-ivory" : "bg-white text-ink/80 hover:bg-ink/5 hover:text-ink"}`}>
             {label}
           </button>
         ))}
