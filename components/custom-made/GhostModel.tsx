@@ -1,6 +1,7 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type MouseEvent } from "react";
 import type { Gender, PieceChoices, PieceFabrics, PieceKey, Pieces } from "@/lib/custom-made";
 import { getGarment, PIECE_TITLE, type GarmentTemplate, type Styles } from "@/lib/garments";
 import { getLining } from "@/lib/linings";
@@ -186,6 +187,39 @@ function drawCollar(ctx: CanvasRenderingContext2D, { collarPhoto, gender, origin
   ctx.restore();
 }
 
+/** Part of the mannequin shown in the side zoom, in mannequin units. */
+const LENS = { width: 216, height: 288 };
+type Side = "left" | "right";
+type Spot = { key: PieceKey; x: number; y: number; side: Side };
+
+// Where to look when a garment is picked by its label.
+const focus: Record<PieceKey, { x: number; y: number }> = {
+  shirt: { x: 200, y: 110 },
+  waistcoat: { x: 200, y: 190 },
+  jacket: { x: 200, y: 200 },
+  trousers: { x: 200, y: 600 },
+};
+
+/** Lists the garment on top at each mannequin unit, for finding what is under the pointer. */
+function mapGarments(loaded: Layer[], trouserTop: number, start: number, height: number) {
+  const map = new Uint8Array(400 * height);
+  const canvas = document.createElement("canvas");
+  canvas.width = 400;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const mark = (layer: Layer, draw: () => void) => {
+    ctx.setTransform(1, 0, 0, 1, 0, -start);
+    ctx.clearRect(0, start, 400, height);
+    draw();
+    const { data } = ctx.getImageData(0, 0, 400, height);
+    const id = layers.indexOf(layer.template.piece) + 1;
+    for (let i = 0; i < map.length; i++) if (data[i * 4 + 3] > 128) map[i] = id;
+  };
+  for (const layer of loaded) mark(layer, () => drawLayer(ctx, layer, trouserTop));
+  for (const layer of loaded) if (layer.collarPhoto) mark(layer, () => drawCollar(ctx, layer));
+  return map;
+}
+
 export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostModel(props, ref) {
   const { gender, pieces, choices, styles, savedDesigns, fabrics, original, zoom, currentPiece, onTarget, closeUp = false } = props;
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -194,6 +228,11 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
   const rendered = useRef<Layer[]>([]);
   const pending = useRef<Promise<HTMLCanvasElement | null> | null>(null);
   const [error, setError] = useState(false);
+  const garmentMap = useRef<Uint8Array | null>(null);
+  const lens = useRef<HTMLCanvasElement>(null);
+  const [version, setVersion] = useState(0);
+  const [hovered, setHovered] = useState<Spot | null>(null);
+  const [pinned, setPinned] = useState<Spot | null>(null);
   const templates = useMemo(() => layers.filter((key) => pieces[key] && !(closeUp && key === "trousers"))
     .map((key) => getGarment(key, styles[key], savedDesigns)), [pieces, styles, savedDesigns, closeUp]);
 
@@ -230,6 +269,8 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
       ctx.clearRect(0, start, 400, height);
       for (const layer of loaded) drawLayer(ctx, layer, trouserTop);
       for (const layer of loaded) drawCollar(ctx, layer);
+      if (!closeUp) garmentMap.current = mapGarments(loaded, trouserTop, start, height);
+      setVersion((v) => v + 1);
       return target;
     }).catch(() => {
       if (!cancelled) setError(true);
@@ -237,6 +278,46 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
     });
     return () => { cancelled = true; };
   }, [templates, gender, pieces, choices, fabrics, original, start, height, trouserTop, closeUp, density, back]);
+
+  const spot = hovered ?? pinned;
+  const lensTemplate = spot && !closeUp && !error ? templates.find((t) => t.piece === spot.key) : undefined;
+  const lensX = spot ? Math.min(400 - LENS.width / 2, Math.max(LENS.width / 2, spot.x)) - LENS.width / 2 : 0;
+  const lensY = spot ? Math.min(height - LENS.height / 2, Math.max(LENS.height / 2, spot.y - start)) - LENS.height / 2 : 0;
+  const lensOpen = !!lensTemplate;
+  useEffect(() => {
+    const view = lens.current;
+    if (!lensOpen || !view || !canvas.current) return;
+    const ctx = view.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.clearRect(0, 0, view.width, view.height);
+    ctx.drawImage(canvas.current, lensX * density, lensY * density, LENS.width * density, LENS.height * density, 0, 0, view.width, view.height);
+  }, [lensOpen, spot?.side, lensX, lensY, density, version]);
+  useEffect(() => {
+    if (!pinned) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setPinned(null);
+      setHovered(null);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [pinned]);
+
+  const spotAt = (e: MouseEvent<HTMLCanvasElement>, last: Spot | null): Spot | null => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = Math.floor((e.clientX - box.left) / box.width * 400);
+    const y = Math.floor((e.clientY - box.top) / box.height * height);
+    if (x < 0 || x >= 400 || y < 0 || y >= height) return null;
+    const key = layers[(garmentMap.current?.[y * 400 + x] ?? 0) - 1] ?? last?.key;
+    // Open away from the pointer, and only change sides once it reaches the other edge.
+    const side = x < 100 ? "right" : x > 300 ? "left" : last?.side ?? (x < 200 ? "right" : "left");
+    return key ? { key, x, y: y + start, side } : null;
+  };
+
+  const showGarment = (key: PieceKey, side: Side) => {
+    // From behind, the coat can hide a garment completely.
+    if (garmentMap.current?.includes(layers.indexOf(key) + 1)) setHovered({ key, ...focus[key], side });
+  };
 
   useImperativeHandle(ref, () => ({
     async downloadPng(filename) {
@@ -275,15 +356,29 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
     trousers: { x: 262, y: 605, row: legsOnly ? 46 : 68 },
   };
   return (
-    <div className="relative h-full w-full">
-    <div ref={viewport} data-ghost-model data-lenis-prevent={zoom || undefined} className="no-scrollbar h-full w-full overflow-auto" style={{ containerType: "size" }}>
+    <div className="relative h-full w-full" style={{ containerType: "size" }}>
+    <div ref={viewport} data-ghost-model data-lenis-prevent={zoom || undefined} className="no-scrollbar h-full w-full overflow-auto">
       <div className="relative mx-auto flex min-h-full items-center justify-center"
         style={{ height: zoom ? "165%" : "100%", width: contentWidth }}>
         {error && <p role="alert" className="absolute text-sm text-slate">Couldn’t load the outfit. Try another style.</p>}
         <div className={error ? "invisible" : "relative"} style={{ width: figureWidth, aspectRatio: `400 / ${height}` }}>
-          <canvas ref={canvas} width={400 * density} height={height * density} className="block h-full w-full"
+          <canvas ref={canvas} width={400 * density} height={height * density} className={`block h-full w-full ${closeUp ? "" : "cursor-zoom-in"}`}
+            onPointerMove={closeUp ? undefined : (e) => {
+              if (e.pointerType === "mouse") setHovered(spotAt(e, spot));
+            }}
+            onPointerLeave={() => setHovered(null)}
+            onClick={closeUp ? undefined : (e) => {
+              const at = spotAt(e, null);
+              setPinned(at && { ...at, side: hovered?.side ?? at.side });
+              if (at) onTarget(at.key);
+              else setHovered(null);
+            }}
             style={closeUp ? { maskImage: "linear-gradient(#000 86%, transparent)" } : undefined}
             aria-label={`${back ? "Back" : "Front"} of ghost model wearing ${templates.map(t => t.name + " " + PIECE_TITLE[t.piece]).join(", ")}`} />
+          {lensTemplate && (
+            <div aria-hidden className="pointer-events-none absolute border border-gold shadow-[0_0_0_1px_rgba(255,255,255,0.6)]"
+              style={{ left: `${lensX / 4}%`, top: `${lensY / height * 100}%`, width: `${LENS.width / 4}%`, height: `${LENS.height / height * 100}%` }} />
+          )}
           {!closeUp && templates.map((template) => {
             const key = template.piece;
             const pin = pins[key];
@@ -304,6 +399,10 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
                   <circle cx="7" cy="7" r="2" fill="white" />
                 </svg></>}
                 <button type="button" onClick={() => onTarget(key)} aria-pressed={active}
+                  onPointerEnter={(e) => { if (e.pointerType === "mouse") showGarment(key, side === "left" ? "right" : "left"); }}
+                  onPointerLeave={() => setHovered(null)}
+                  onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) showGarment(key, side === "left" ? "right" : "left"); }}
+                  onBlur={() => setHovered(null)}
                   aria-label={`Edit ${PIECE_TITLE[key]}, ${template.name}, ${cloth.name}`}
                   title={`${template.name} · ${cloth.name}`}
                   style={{ width: labelWidth, paddingBlock: "clamp(3px, 5cqh - 4px, 10px)", top: `${pin.row}%`, [side]: `calc(50% - ${reach})` }}
@@ -321,10 +420,27 @@ export const GhostModel = forwardRef<GarmentCanvasHandle, Props>(function GhostM
         </div>
       </div>
     </div>
+    {spot && lensTemplate && (
+      <figure key={spot.side} aria-label={`Zoomed view of the ${PIECE_TITLE[spot.key].toLowerCase()}`}
+        className={`absolute top-0 z-20 border border-ink/15 bg-white shadow-lg transition-opacity duration-200 starting:opacity-0 ${spot.side === "left" ? "left-0" : "right-0"} ${pinned ? "" : "pointer-events-none"}`}
+        style={{ width: "min(22rem, max(42cqw, min(52cqw, 14rem)), 75cqh - 3rem)" }}>
+        <canvas ref={lens} aria-hidden width={LENS.width * 3} height={LENS.height * 3} className="block w-full bg-card" />
+        <figcaption className="border-t border-ink/10 px-3 py-2">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#947035]">{PIECE_TITLE[spot.key]}</span>
+          <span className="block truncate text-sm">{lensTemplate.name} · {fabrics[spot.key].name}</span>
+        </figcaption>
+        {pinned && (
+          <button type="button" aria-label="Close zoomed view" onClick={() => { setPinned(null); setHovered(null); }}
+            className="absolute right-0 top-0 grid size-11 cursor-pointer place-items-center bg-white/90 text-ink hover:bg-ink hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-gold">
+            <X size={18} aria-hidden />
+          </button>
+        )}
+      </figure>
+    )}
     {!closeUp && (
       <div role="group" aria-label="Ghost model side" className="absolute bottom-2 left-2 z-10 flex flex-col gap-0.5 studio-wide:flex-row border border-ink/12 bg-white/90 p-0.5 backdrop-blur-sm studio-wide:left-6">
         {([["Front", false], ["Back", true]] as const).map(([label, value]) => (
-          <button key={label} type="button" aria-pressed={back === value} onClick={() => setBack(value)}
+          <button key={label} type="button" aria-pressed={back === value} onClick={() => { setBack(value); setPinned(null); }}
             className={`min-h-10 cursor-pointer px-3 text-xs font-semibold uppercase tracking-[0.14em] transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold ${back === value ? "bg-ink text-ivory" : "bg-white text-ink/80 hover:bg-ink/5 hover:text-ink"}`}>
             {label}
           </button>
